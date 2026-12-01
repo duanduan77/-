@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#8d3d2f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./study-icon.svg" type="image/svg+xml" />
+  <title>小章鱼12月加油</title>
+  <style>
+    :root {
+      --cream: #fff8e9;
+      --paper: rgba(255, 252, 242, .9);
+      --cocoa: #4b2d28;
+      --muted: #886f63;
+      --berry: #9b3e35;
+      --apple: #b84b3f;
+      --pine: #3f6553;
+      --gold: #d99b43;
+      --line: rgba(101, 61, 48, .14);
+      --shadow: 0 20px 55px rgba(76, 43, 30, .16);
+    }
+
+    * { box-sizing: border-box; }
+    html { min-height: 100%; background: #d8b98d; }
+    body {
+      min-height: 100vh;
+      margin: 0;
+      color: var(--cocoa);
+      font-family: "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+      background:
+        radial-gradient(circle at 11% 8%, rgba(255,255,255,.8) 0 2px, transparent 3px),
+        radial-gradient(circle at 88% 16%, rgba(255,255,255,.65) 0 2px, transparent 3px),
+        radial-gradient(circle at 22% 70%, rgba(255,255,255,.5) 0 1.5px, transparent 2.5px),
+        linear-gradient(145deg, #6f4434 0%, #b16a4c 36%, #d7a66c 72%, #ead5ab 100%);
+      background-attachment: fixed;
+    }
+
+    body::before, body::after {
+      content: "";
+      position: fixed;
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::before {
+      inset: 0;
+      opacity: .22;
+      background-image: repeating-linear-gradient(108deg, transparent 0 14px, rgba(255,255,255,.08) 15px 16px);
+    }
+    body::after {
+      width: 380px; height: 380px; right: -120px; top: -145px;
+      border: 55px solid rgba(62, 99, 78, .36); border-radius: 50%;
+      filter: blur(1px);
+    }
+
+    .shell { position: relative; z-index: 1; width: min(1040px, calc(100% - 28px)); margin: 24px auto 54px; }
+
+    .hero {
+      position: relative;
+      overflow: hidden;
+      padding: 28px 30px 25px;
+      border: 1px solid rgba(255,255,255,.55);
+      border-radius: 30px;
+      background: linear-gradient(125deg, rgba(255,250,235,.96), rgba(255,244,218,.86));
+      box-shadow: var(--shadow);
+    }
+    .hero::after {
+      content: "🍎  🍫  ✦  🎄";
+      position: absolute; right: 26px; top: 24px;
+      font-size: clamp(23px, 4vw, 40px); letter-spacing: 7px;
+      transform: rotate(2deg);
+    }
+    .eyebrow { color: var(--pine); font-size: 13px; font-weight: 800; letter-spacing: .18em; }
+    h1 { margin: 7px 0 5px; font-family: Georgia, "STSong", serif; font-size: clamp(30px, 5vw, 49px); line-height: 1.1; }
+    .subtitle { margin: 0; color: var(--muted); font-size: 15px; }
+
+    .summary {
+      display: grid; grid-template-columns: 1.35fr .65fr; gap: 15px;
+      margin-top: 22px;
+    }
+    .progress-card, .countdown {
+      padding: 16px 18px; border: 1px solid var(--line); border-radius: 18px;
+      background: rgba(255,255,255,.56);
+    }
+    .progress-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+    .progress-row strong { font-size: 15px; }
+    .progress-row span { color: var(--berry); font-weight: 800; }
+    .bar { height: 10px; margin-top: 11px; overflow: hidden; border-radius: 10px; background: #eadcc7; }
+    .bar > i { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--apple), var(--gold)); transition: width .4s ease; }
+    .countdown { text-align: center; }
+    .countdown span { display: block; color: var(--muted); font-size: 12px; }
+    .countdown strong { display: block; margin-top: 3px; color: var(--pine); font-size: 24px; }
+
+    .main-grid { display: grid; grid-template-columns: minmax(0, 1.38fr) minmax(270px, .62fr); gap: 18px; margin-top: 18px; }
+    .panel {
+      padding: 22px; border-radius: 26px; border: 1px solid rgba(255,255,255,.5);
+      background: var(--paper); box-shadow: var(--shadow); backdrop-filter: blur(12px);
+    }
+    .panel-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+    .panel-title h2 { margin: 0; font-size: 21px; }
+
+    .tracker-panel { margin-top: 18px; }
+    .tracker-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .course-track { padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: rgba(255,255,255,.64); }
+    .track-head, .track-foot { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+    .track-head strong { font-size: 15px; }
+    .track-head span { color: var(--berry); font-size: 12px; font-weight: 800; }
+    .track-line { position: relative; height: 30px; margin: 14px 3px 7px; }
+    .track-rail { position: absolute; left: 4px; right: 4px; top: 13px; height: 5px; border-radius: 5px; background: #e4d4be; }
+    .track-fill { position: absolute; left: 4px; top: 13px; height: 5px; width: 0; border-radius: 5px; background: linear-gradient(90deg, var(--apple), var(--gold)); transition: width .4s ease; }
+    .track-start, .track-current, .track-target { position: absolute; top: 7px; width: 17px; height: 17px; border-radius: 50%; border: 3px solid #fff8e9; box-shadow: 0 0 0 1px rgba(75,45,40,.16); }
+    .track-start { left: 0; background: #c3a992; }
+    .track-current { left: 0; background: var(--apple); transform: translateX(-50%); transition: left .4s ease; }
+    .track-target { right: 0; background: var(--pine); }
+    .track-target::after { content: "⚑"; position: absolute; left: 3px; bottom: 12px; color: var(--pine); font-size: 17px; }
+    .track-foot { color: var(--muted); font-size: 11px; line-height: 1.35; }
+    .track-foot .current-label { color: var(--cocoa); text-align: center; font-weight: 700; }
+    .track-foot span:last-child { text-align: right; }
+    .date-pill { padding: 7px 11px; border-radius: 99px; color: #fff; background: var(--berry); font-size: 12px; font-weight: 800; }
+    .date-nav { display: flex; gap: 8px; margin-bottom: 16px; }
+    button {
+      border: 0; cursor: pointer; color: var(--cocoa); font: inherit;
+      padding: 8px 12px; border-radius: 12px; background: #f1dfc2;
+    }
+    button:hover { background: #eacfa5; }
+    button.primary { color: white; background: var(--pine); }
+
+    .task-list { display: grid; gap: 11px; }
+    .task {
+      display: grid; grid-template-columns: 29px 1fr; gap: 11px; align-items: start;
+      padding: 14px; border: 1px solid var(--line); border-radius: 16px;
+      background: rgba(255,255,255,.7); transition: transform .15s ease, opacity .2s ease;
+    }
+    .task:hover { transform: translateY(-1px); }
+    .task input { appearance: none; width: 23px; height: 23px; margin: 0; border: 2px solid #c99570; border-radius: 7px; cursor: pointer; background: #fffaf0; }
+    .task input:checked { border-color: var(--pine); background: var(--pine); }
+    .task input:checked::after { content: "✓"; display: grid; place-items: center; color: white; font-weight: 900; }
+    .task.done { opacity: .55; }
+    .task.done .task-text { text-decoration: line-through; }
+    .subject { display: inline-block; margin-bottom: 5px; padding: 3px 8px; border-radius: 99px; color: white; font-size: 11px; font-weight: 800; }
+    .subject.ds { background: #765084; }
+    .subject.complex { background: #3f7080; }
+    .subject.prob { background: #b16d2e; }
+    .subject.physics { background: #466d55; }
+    .subject.admin { background: #a64b43; }
+    .task-text { line-height: 1.55; font-size: 15px; }
+    .empty { padding: 28px 14px; text-align: center; color: var(--muted); }
+
+    .milestones { display: grid; gap: 10px; }
+    .milestone { position: relative; padding: 13px 13px 13px 42px; border-radius: 15px; background: rgba(255,255,255,.62); }
+    .milestone::before { content: ""; position: absolute; left: 17px; top: 17px; width: 11px; height: 11px; border: 3px solid var(--gold); border-radius: 50%; background: var(--cream); }
+    .milestone::after { content: ""; position: absolute; left: 23px; top: 31px; bottom: -14px; width: 1px; background: #d9b88e; }
+    .milestone:last-child::after { display: none; }
+    .milestone strong { display: block; font-size: 14px; }
+    .milestone span { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+    .milestone.reached { background: rgba(223, 236, 219, .78); }
+    .milestone.reached::before { border-color: var(--pine); background: var(--pine); }
+
+    details { margin-top: 18px; }
+    summary { cursor: pointer; color: var(--berry); font-weight: 800; }
+    .all-days { display: grid; gap: 10px; margin-top: 13px; }
+    .day-row { padding: 12px 14px; border-left: 4px solid #d2a268; border-radius: 10px; background: rgba(255,255,255,.58); }
+    .day-row.today { border-left-color: var(--berry); background: #fff1d5; }
+    .day-row strong { font-size: 13px; }
+    .day-row p { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+
+    .footer-note { margin-top: 14px; color: rgba(255,255,255,.88); text-align: center; font-size: 12px; }
+
+    @media (max-width: 760px) {
+      .shell { width: min(100% - 18px, 620px); margin-top: 9px; }
+      .hero { padding: 23px 19px 20px; border-radius: 22px; }
+      .hero::after { position: static; display: block; margin-top: 14px; }
+      .summary, .main-grid, .tracker-grid { grid-template-columns: 1fr; }
+      .panel { padding: 17px; border-radius: 21px; }
+      .task { padding: 13px 11px; }
+      .date-nav { overflow-x: auto; }
+      .date-nav button { white-space: nowrap; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <section class="hero">
+      <div class="eyebrow">DECEMBER · ONE STEP AT A TIME</div>
+      <h1>小章鱼12月加油</h1>
+      <p class="subtitle">不用同时担心所有事情。今天只往前走一小段。</p>
+      <div class="summary">
+        <div class="progress-card">
+          <div class="progress-row"><strong>追课阶段完成度</strong><span id="progressText">0%</span></div>
+          <div class="bar"><i id="progressBar"></i></div>
+        </div>
+        <div class="countdown"><span>距离比赛保护期</span><strong id="countdown">—</strong></div>
+      </div>
+    </section>
+
+    <section class="panel tracker-panel">
+      <div class="panel-title">
+        <h2>距离老师还有多远</h2>
+        <span class="date-pill">勾选后自动前进</span>
+      </div>
+      <div class="tracker-grid" id="trackerGrid"></div>
+    </section>
+
+    <div class="main-grid">
+      <section class="panel">
+        <div class="panel-title">
+          <h2 id="todayHeading">今日待办</h2>
+          <span class="date-pill" id="datePill"></span>
+        </div>
+        <div class="date-nav">
+          <button id="prevDay">← 前一天</button>
+          <button class="primary" id="goToday">今天</button>
+          <button id="nextDay">后一天 →</button>
+        </div>
+        <div class="task-list" id="taskList"></div>
+
+        <details>
+          <summary>查看全部每日节点</summary>
+          <div class="all-days" id="allDays"></div>
+        </details>
+      </section>
+
+      <aside class="panel">
+        <div class="panel-title"><h2>追平时间线</h2><span>🍫</span></div>
+        <div class="milestones" id="milestones"></div>
+      </aside>
+    </div>
+
+    <div class="footer-note">✓ 勾选会自动保存在这台设备上　·　🍎 12月18—20日为舞蹈比赛保护期</div>
+  </main>
+
+  <script>
+    const plan = {
+      "2026-12-01": [
+        ["admin", "硬截止", "完成概率论作业"],
+        ["admin", "硬截止", "推进复变作业"],
+        ["admin", "实验", "处理实验数据"]
+      ],
+      "2026-12-02": [
+        ["ds", "数据结构", "第6章：图的概念、存储结构、DFS、BFS"],
+        ["complex", "复变函数", "4.1 复数项级数"],
+        ["physics", "大学物理", "17.1 法拉第电磁感应定律"]
+      ],
+      "2026-12-03": [
+        ["ds", "数据结构", "第6章：最小生成树、最短路径"],
+        ["prob", "概率论", "4.2 方差"],
+        ["physics", "大学物理", "17.2 动生电动势、17.3 感生电动势"]
+      ],
+      "2026-12-04": [
+        ["ds", "数据结构", "第6章：拓扑排序、关键路径；结束第6章"],
+        ["complex", "复变函数", "4.2 幂级数"],
+        ["physics", "大学物理", "17.4 自感与互感、17.5 磁场的能量"]
+      ],
+      "2026-12-05": [
+        ["ds", "数据结构", "第7章：基本概念、顺序/折半/分块查找、二叉排序树"],
+        ["physics", "大学物理", "17.6 位移电流、17.7 麦克斯韦方程组"]
+      ],
+      "2026-12-06": [
+        ["ds", "数据结构", "第7章：平衡二叉树、7.3.3红黑树，追到老师当前进度"],
+        ["prob", "概率论", "4.3 常见随机变量的期望与方差"],
+        ["physics", "大学物理", "17.8 电磁波、17.9 电磁振荡及电磁场的辐射和传播；结束第17章"]
+      ],
+      "2026-12-07": [
+        ["ds", "数据结构", "课前回顾第6、7章；课后清理当天新增内容"],
+        ["complex", "复变函数", "4.3 泰勒展开"],
+        ["physics", "大学物理", "18.1 经典力学的相对性原理与时空观"]
+      ],
+      "2026-12-08": [
+        ["complex", "复变函数", "4.4 洛朗展开；结束第四章"],
+        ["physics", "大学物理", "18.2 狭义相对论的基本原理"]
+      ],
+      "2026-12-09": [
+        ["complex", "复变函数", "5.1 孤立奇点"],
+        ["prob", "概率论", "4.4 协方差与相关系数"],
+        ["physics", "大学物理", "18.3 狭义相对论的时空观"]
+      ],
+      "2026-12-10": [
+        ["complex", "复变函数", "5.2 留数定理及留数计算；追到老师进度"],
+        ["physics", "大学物理", "18.4 洛伦兹变换与速度变换；到达当前估计进度"]
+      ],
+      "2026-12-11": [
+        ["prob", "概率论", "4.5 矩与协方差矩阵"],
+        ["physics", "大学物理", "18.5 相对论动力学"]
+      ],
+      "2026-12-12": [
+        ["prob", "概率论", "5.1 大数定律；追到老师进度"],
+        ["physics", "大学物理", "18.6 相对论中动量—能量变换与力的变换"]
+      ],
+      "2026-12-13": [
+        ["physics", "大学物理", "18.7 广义相对论简介与引力波；第18章结束"],
+        ["complex", "复变函数", "清理追平后老师新增内容"]
+      ],
+      "2026-12-14": [
+        ["physics", "大学物理", "处理老师新增内容，并清理第17、18章遗留节点"],
+        ["ds", "数据结构", "处理上一周新增内容"]
+      ],
+      "2026-12-15": [
+        ["admin", "演出安排", "前往梅溪湖剧院合光（具体时间成本待定）"],
+        ["physics", "大学物理", "根据合光时间，处理老师新增内容"]
+      ],
+      "2026-12-16": [
+        ["admin", "演出安排", "晚间在梅溪湖剧院演出一次"],
+        ["prob", "概率论", "白天处理老师新增内容"]
+      ],
+      "2026-12-17": [
+        ["physics", "大学物理", "确认并追到老师实际小节"],
+        ["complex", "复变函数", "清理老师新增内容"],
+        ["ds", "数据结构", "清理本周新增内容；补齐缓冲任务"]
+      ]
+    };
+
+    const milestonesData = [
+      ["2026-12-07", "数据结构追平", "第6、7章达到课堂进度，能够跟课回答问题"],
+      ["2026-12-10", "复变函数追平", "完成第四章及第五章前两节"],
+      ["2026-12-12", "概率论追平", "完成第四章后半和大数定律"],
+      ["2026-12-10", "大学物理追到当前估计位置", "暂放第15、16章；学完第17章并推进至18.4"],
+      ["2026-12-17", "四科进入同步", "比赛前清理缓冲，之后新课48小时内补掉"]
+    ];
+
+    const trackData = [
+      {
+        name: "数据结构", cls: "ds", start: "你：第5章结束", target: "老师：7.3.3 红黑树",
+        steps: [
+          ["2026-12-02",0,"第6章基础与遍历"], ["2026-12-03",0,"最小生成树与最短路"],
+          ["2026-12-04",0,"第6章结束"], ["2026-12-05",0,"查找与二叉排序树"],
+          ["2026-12-06",0,"7.3.3 红黑树，达到老师进度"]
+        ]
+      },
+      {
+        name: "复变函数", cls: "complex", start: "你：第3章结束", target: "老师：5.2",
+        steps: [
+          ["2026-12-02",1,"4.1"], ["2026-12-04",1,"4.2"], ["2026-12-07",1,"4.3"],
+          ["2026-12-08",0,"第四章结束"], ["2026-12-09",0,"5.1"], ["2026-12-10",0,"达到老师当前进度"]
+        ]
+      },
+      {
+        name: "概率论", cls: "prob", start: "你：4.1数学期望", target: "老师：5.1",
+        steps: [
+          ["2026-12-03",1,"4.2"], ["2026-12-06",1,"4.3"], ["2026-12-09",1,"4.4"],
+          ["2026-12-11",0,"第四章结束"], ["2026-12-12",0,"达到老师当前进度"]
+        ]
+      },
+      {
+        name: "大学物理", cls: "physics", start: "你：暂放第15、16章", target: "老师：第18章当前小节",
+        steps: [
+          ["2026-12-02",2,"17.1"], ["2026-12-03",2,"17.2—17.3"],
+          ["2026-12-04",2,"17.4—17.5"], ["2026-12-05",1,"17.6—17.7"],
+          ["2026-12-06",2,"第17章结束"], ["2026-12-07",2,"18.1"],
+          ["2026-12-08",1,"18.2"], ["2026-12-09",2,"18.3"],
+          ["2026-12-10",1,"18.4，达到当前估计进度"]
+        ]
+      }
+    ];
+
+    const keys = Object.keys(plan).sort();
+    const first = keys[0], last = keys[keys.length - 1];
+    const pad = n => String(n).padStart(2, "0");
+    const isoLocal = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+    const parseISO = s => { const [y,m,d] = s.split("-").map(Number); return new Date(y,m-1,d); };
+    const weekday = ["周日","周一","周二","周三","周四","周五","周六"];
+    const formatDate = s => { const d=parseISO(s); return `${d.getMonth()+1}月${d.getDate()}日 ${weekday[d.getDay()]}`; };
+    const actualToday = isoLocal(new Date());
+    let selected = plan[actualToday] ? actualToday : (actualToday < first ? first : last);
+
+    function storageKey(date, idx) { return `warm-winter-study:${date}:${idx}`; }
+    function isDone(date, idx) { return localStorage.getItem(storageKey(date, idx)) === "1"; }
+    function setDone(date, idx, value) { localStorage.setItem(storageKey(date, idx), value ? "1" : "0"); }
+
+    function renderTasks() {
+      document.getElementById("datePill").textContent = formatDate(selected);
+      document.getElementById("todayHeading").textContent = selected === actualToday ? "今日待办" : "当日节点";
+      const box = document.getElementById("taskList");
+      box.innerHTML = "";
+      (plan[selected] || []).forEach((t, i) => {
+        const row = document.createElement("label");
+        row.className = "task" + (isDone(selected,i) ? " done" : "");
+        row.innerHTML = `<input type="checkbox" ${isDone(selected,i)?"checked":""}><div><span class="subject ${t[0]}">${t[1]}</span><div class="task-text">${t[2]}</div></div>`;
+        const input = row.querySelector("input");
+        input.addEventListener("change", () => { setDone(selected,i,input.checked); row.classList.toggle("done",input.checked); renderProgress(); renderTracks(); });
+        box.appendChild(row);
+      });
+      if (!box.children.length) box.innerHTML = `<div class="empty">这一天没有预设节点，安心休息或清理缓冲任务 ☕</div>`;
+    }
+
+    function renderProgress() {
+      let total=0, done=0;
+      keys.forEach(k => plan[k].forEach((_,i) => { total++; if(isDone(k,i)) done++; }));
+      const pct = total ? Math.round(done/total*100) : 0;
+      document.getElementById("progressText").textContent = `${pct}% · ${done}/${total}`;
+      document.getElementById("progressBar").style.width = pct + "%";
+    }
+
+    function renderAllDays() {
+      const box = document.getElementById("allDays");
+      keys.forEach(k => {
+        const row=document.createElement("div"); row.className="day-row"+(k===actualToday?" today":"");
+        row.innerHTML=`<strong>${formatDate(k)}</strong><p>${plan[k].map(t=>`${t[1]}：${t[2]}`).join("；")}</p>`;
+        row.addEventListener("click",()=>{selected=k;renderTasks();window.scrollTo({top:0,behavior:"smooth"});});
+        box.appendChild(row);
+      });
+    }
+
+    function renderMilestones() {
+      const box=document.getElementById("milestones");
+      milestonesData.forEach(m=>{
+        const el=document.createElement("div");
+        el.className="milestone"+(actualToday>m[0]?" reached":"");
+        el.innerHTML=`<strong>${formatDate(m[0])} · ${m[1]}</strong><span>${m[2]}</span>`;
+        box.appendChild(el);
+      });
+    }
+
+    function renderTracks() {
+      const box = document.getElementById("trackerGrid");
+      box.innerHTML = "";
+      trackData.forEach(course => {
+        const completed = course.steps.filter(s => isDone(s[0],s[1])).length;
+        const pct = Math.round(completed / course.steps.length * 100);
+        let current = course.start.replace("你：", "");
+        course.steps.forEach(s => { if (isDone(s[0],s[1])) current = s[2]; });
+        const remaining = course.steps.length - completed;
+        const el = document.createElement("div");
+        el.className = "course-track";
+        el.innerHTML = `
+          <div class="track-head"><strong>${course.name}</strong><span>${remaining ? `还差 ${remaining} 个节点` : "已经追平 ✓"}</span></div>
+          <div class="track-line">
+            <i class="track-rail"></i><i class="track-fill" style="width:calc(${pct}% - 4px)"></i>
+            <i class="track-start"></i><i class="track-current" style="left:${Math.max(3,pct)}%"></i><i class="track-target"></i>
+          </div>
+          <div class="track-foot"><span>${course.start}</span><span class="current-label">现在：${current}</span><span>${course.target}</span></div>`;
+        box.appendChild(el);
+      });
+    }
+
+    function moveDay(delta) {
+      let i=keys.indexOf(selected); i=Math.max(0,Math.min(keys.length-1,i+delta)); selected=keys[i]; renderTasks();
+    }
+    document.getElementById("prevDay").onclick=()=>moveDay(-1);
+    document.getElementById("nextDay").onclick=()=>moveDay(1);
+    document.getElementById("goToday").onclick=()=>{selected=plan[actualToday]?actualToday:(actualToday<first?first:last);renderTasks();};
+
+    const eventDate=parseISO("2026-12-18");
+    const todayDate=parseISO(actualToday);
+    const days=Math.ceil((eventDate-todayDate)/86400000);
+    document.getElementById("countdown").textContent=days>0?`${days} 天`:days===0?"今天开始":"已进入";
+    renderTasks(); renderProgress(); renderAllDays(); renderMilestones(); renderTracks();
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js"));
+    }
+  </script>
+</body>
+</html>
