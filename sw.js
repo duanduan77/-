@@ -1,4 +1,4 @@
-const CACHE = "xiaozhangyu-december-v1";
+const CACHE = "xiaozhangyu-december-v2";
 const ASSETS = [
   "./",
   "./winter-study-plan.html",

@@ -139,6 +139,13 @@
     .task input:checked::after { content: "✓"; display: grid; place-items: center; color: white; font-weight: 900; }
     .task.done { opacity: .55; }
     .task.done .task-text { text-decoration: line-through; }
+    .task.overdue { border-left: 5px solid var(--berry); background: rgba(255,239,224,.82); }
+    .task.early { border-left: 5px solid var(--gold); background: rgba(255,248,224,.76); }
+    .task.locked { opacity: .58; }
+    .task input:disabled { cursor: not-allowed; background: #e7ddd0; border-color: #cbbcac; }
+    .task-meta { margin-top: 5px; color: var(--muted); font-size: 11px; }
+    .group-label { display: flex; align-items: center; gap: 9px; margin: 8px 2px 1px; color: var(--pine); font-size: 12px; font-weight: 900; letter-spacing: .06em; }
+    .group-label::after { content: ""; flex: 1; height: 1px; background: var(--line); }
     .subject { display: inline-block; margin-bottom: 5px; padding: 3px 8px; border-radius: 99px; color: white; font-size: 11px; font-weight: 800; }
     .subject.ds { background: #765084; }
     .subject.complex { background: #3f7080; }
@@ -185,7 +192,7 @@
     <section class="hero">
       <div class="eyebrow">DECEMBER · ONE STEP AT A TIME</div>
       <h1>小章鱼12月加油</h1>
-      <p class="subtitle">不用同时担心所有事情。今天只往前走一小段。</p>
+      <p class="subtitle">不用同时担心所有事情。任务会根据勾选状态自动向前滚动。</p>
       <div class="summary">
         <div class="progress-card">
           <div class="progress-row"><strong>追课阶段完成度</strong><span id="progressText">0%</span></div>
@@ -362,25 +369,56 @@
     const weekday = ["周日","周一","周二","周三","周四","周五","周六"];
     const formatDate = s => { const d=parseISO(s); return `${d.getMonth()+1}月${d.getDate()}日 ${weekday[d.getDay()]}`; };
     const actualToday = isoLocal(new Date());
+    const addDays = (s, n) => { const d=parseISO(s); d.setDate(d.getDate()+n); return isoLocal(d); };
+    const earlyLimit = addDays(actualToday, 2);
     let selected = plan[actualToday] ? actualToday : (actualToday < first ? first : last);
 
     function storageKey(date, idx) { return `warm-winter-study:${date}:${idx}`; }
     function isDone(date, idx) { return localStorage.getItem(storageKey(date, idx)) === "1"; }
     function setDone(date, idx, value) { localStorage.setItem(storageKey(date, idx), value ? "1" : "0"); }
 
+    function createTaskRow(t, date, i, mode="normal") {
+      const locked = date > earlyLimit;
+      const row = document.createElement("label");
+      row.className = `task ${mode}` + (isDone(date,i) ? " done" : "") + (locked ? " locked" : "");
+      let meta = "";
+      if (mode === "overdue") meta = `原定 ${formatDate(date)} · 已自动顺延到今天`;
+      else if (mode === "early") meta = `${formatDate(date)} · 可以提前完成`;
+      else if (locked) meta = `${formatDate(date)} · 距今天超过两天，暂未开放勾选`;
+      row.innerHTML = `<input type="checkbox" ${isDone(date,i)?"checked":""} ${locked?"disabled":""}><div><span class="subject ${t[0]}">${t[1]}</span><div class="task-text">${t[2]}</div>${meta?`<div class="task-meta">${meta}</div>`:""}</div>`;
+      const input = row.querySelector("input");
+      input.addEventListener("change", () => {
+        setDone(date,i,input.checked);
+        renderTasks(); renderProgress(); renderTracks();
+      });
+      return row;
+    }
+
+    function appendGroup(box, title, refs, mode) {
+      if (!refs.length) return;
+      const label = document.createElement("div"); label.className = "group-label"; label.textContent = title; box.appendChild(label);
+      refs.forEach(ref => box.appendChild(createTaskRow(plan[ref.date][ref.i], ref.date, ref.i, mode)));
+    }
+
     function renderTasks() {
       document.getElementById("datePill").textContent = formatDate(selected);
-      document.getElementById("todayHeading").textContent = selected === actualToday ? "今日待办" : "当日节点";
+      document.getElementById("todayHeading").textContent = selected === actualToday ? "今日滚动待办" : "当日节点";
       const box = document.getElementById("taskList");
       box.innerHTML = "";
-      (plan[selected] || []).forEach((t, i) => {
-        const row = document.createElement("label");
-        row.className = "task" + (isDone(selected,i) ? " done" : "");
-        row.innerHTML = `<input type="checkbox" ${isDone(selected,i)?"checked":""}><div><span class="subject ${t[0]}">${t[1]}</span><div class="task-text">${t[2]}</div></div>`;
-        const input = row.querySelector("input");
-        input.addEventListener("change", () => { setDone(selected,i,input.checked); row.classList.toggle("done",input.checked); renderProgress(); renderTracks(); });
-        box.appendChild(row);
-      });
+      if (selected === actualToday) {
+        const overdue = [], todayRefs = [], early = [];
+        keys.forEach(date => plan[date].forEach((_,i) => {
+          const ref = {date,i};
+          if (date < actualToday && !isDone(date,i)) overdue.push(ref);
+          else if (date === actualToday) todayRefs.push(ref);
+          else if (date > actualToday && date <= earlyLimit) early.push(ref);
+        }));
+        appendGroup(box, "自动顺延", overdue, "overdue");
+        appendGroup(box, "今天安排", todayRefs, "normal");
+        appendGroup(box, "可提前完成 · 未来两天", early, "early");
+      } else {
+        (plan[selected] || []).forEach((t, i) => box.appendChild(createTaskRow(t, selected, i)));
+      }
       if (!box.children.length) box.innerHTML = `<div class="empty">这一天没有预设节点，安心休息或清理缓冲任务 ☕</div>`;
     }
 
@@ -418,13 +456,16 @@
       trackData.forEach(course => {
         const completed = course.steps.filter(s => isDone(s[0],s[1])).length;
         const pct = Math.round(completed / course.steps.length * 100);
+        const expected = course.steps.filter(s => s[0] <= actualToday).length;
+        const delta = completed - expected;
         let current = course.start.replace("你：", "");
         course.steps.forEach(s => { if (isDone(s[0],s[1])) current = s[2]; });
         const remaining = course.steps.length - completed;
+        const pace = delta > 0 ? `领先 ${delta} 个节点` : delta < 0 ? `落后 ${-delta} 个节点` : "进度正常";
         const el = document.createElement("div");
         el.className = "course-track";
         el.innerHTML = `
-          <div class="track-head"><strong>${course.name}</strong><span>${remaining ? `还差 ${remaining} 个节点` : "已经追平 ✓"}</span></div>
+          <div class="track-head"><strong>${course.name}</strong><span>${remaining ? `还差 ${remaining} 个节点 · ${pace}` : "已经追平 ✓"}</span></div>
           <div class="track-line">
             <i class="track-rail"></i><i class="track-fill" style="width:calc(${pct}% - 4px)"></i>
             <i class="track-start"></i><i class="track-current" style="left:${Math.max(3,pct)}%"></i><i class="track-target"></i>
