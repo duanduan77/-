@@ -320,7 +320,8 @@
             <label><input id="debtImportant" type="checkbox" style="width:auto;min-height:auto"> 标记为重点，期末优先处理</label>
           </div>
           <div class="form-actions field full">
-            <button type="submit" class="primary">保存到欠账本</button>
+            <button type="submit" class="primary" id="debtSubmit">保存到欠账本</button>
+            <button type="button" id="cancelDebtEdit" hidden>取消修改</button>
             <span class="hint">内容只保存在当前手机或电脑；可随时导出备份。</span>
           </div>
         </form>
@@ -584,6 +585,7 @@
     const activePageKey = "xiaozhangyu-active-page";
     const debtStorageKey = "xiaozhangyu-review-debts";
     const validPages = ["today", "progress", "debts"];
+    let editingDebtId = null;
 
     function showPage(page, remember=true) {
       if (!validPages.includes(page)) page = "today";
@@ -632,6 +634,27 @@
       renderDebts();
     }
 
+    function resetDebtForm() {
+      editingDebtId = null;
+      document.getElementById("debtForm").reset();
+      document.getElementById("debtSubmit").textContent = "保存到欠账本";
+      document.getElementById("cancelDebtEdit").hidden = true;
+    }
+
+    function beginDebtEdit(id) {
+      const item = loadDebts().find(debt => debt.id === id);
+      if (!item) return;
+      editingDebtId = id;
+      document.getElementById("debtCourse").value = item.course;
+      document.getElementById("debtType").value = item.type;
+      document.getElementById("debtContent").value = item.content;
+      document.getElementById("debtImportant").checked = Boolean(item.important);
+      document.getElementById("debtSubmit").textContent = "保存修改";
+      document.getElementById("cancelDebtEdit").hidden = false;
+      document.getElementById("debtForm").scrollIntoView({behavior: "smooth", block: "start"});
+      document.getElementById("debtContent").focus();
+    }
+
     function renderDebts() {
       const list = document.getElementById("debtList");
       const debts = loadDebts().sort((a, b) => {
@@ -675,9 +698,15 @@
         content.textContent = item.content;
         const meta = document.createElement("div");
         meta.className = "debt-meta";
-        meta.textContent = `记录于 ${formatDebtTime(item.createdAt)}`;
+        meta.textContent = item.updatedAt
+          ? `记录于 ${formatDebtTime(item.createdAt)} · 修改于 ${formatDebtTime(item.updatedAt)}`
+          : `记录于 ${formatDebtTime(item.createdAt)}`;
         const actions = document.createElement("div");
         actions.className = "debt-actions";
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.textContent = "修改";
+        edit.addEventListener("click", () => beginDebtEdit(item.id));
         const toggle = document.createElement("button");
         toggle.type = "button";
         toggle.textContent = item.done ? "重新放回待办" : "标记为已回收";
@@ -688,7 +717,7 @@
         remove.addEventListener("click", () => {
           if (confirm("确定删除这条复习欠账吗？")) updateDebt(item.id, "delete");
         });
-        actions.append(toggle, remove);
+        actions.append(edit, toggle, remove);
         card.append(head, content, meta, actions);
         list.appendChild(card);
       });
@@ -699,21 +728,36 @@
       const content = document.getElementById("debtContent").value.trim();
       if (!content) return;
       const debts = loadDebts();
-      debts.push({
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        course: document.getElementById("debtCourse").value,
-        type: document.getElementById("debtType").value,
-        content,
-        important: document.getElementById("debtImportant").checked,
-        done: false,
-        createdAt: new Date().toISOString()
-      });
+      if (editingDebtId) {
+        const index = debts.findIndex(item => item.id === editingDebtId);
+        if (index >= 0) {
+          debts[index] = {
+            ...debts[index],
+            course: document.getElementById("debtCourse").value,
+            type: document.getElementById("debtType").value,
+            content,
+            important: document.getElementById("debtImportant").checked,
+            updatedAt: new Date().toISOString()
+          };
+        }
+      } else {
+        debts.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          course: document.getElementById("debtCourse").value,
+          type: document.getElementById("debtType").value,
+          content,
+          important: document.getElementById("debtImportant").checked,
+          done: false,
+          createdAt: new Date().toISOString()
+        });
+      }
       saveDebts(debts);
-      document.getElementById("debtContent").value = "";
-      document.getElementById("debtImportant").checked = false;
+      resetDebtForm();
       renderDebts();
       document.getElementById("debtContent").focus();
     });
+
+    document.getElementById("cancelDebtEdit").addEventListener("click", resetDebtForm);
 
     document.getElementById("exportDebts").addEventListener("click", () => {
       const debts = loadDebts();
