@@ -1,11 +1,9 @@
-const CACHE = "xiaozhangyu-december-v5";
+const CACHE = "xiaozhangyu-december-v6";
 const ASSETS = [
   "./",
   "./winter-study-plan.html",
   "./manifest.webmanifest",
-  "./study-icon.svg",
-  "./supabase.js",
-  "./591.supabase.js"
+  "./study-icon.svg"
 ];
 
 self.addEventListener("install", event => {

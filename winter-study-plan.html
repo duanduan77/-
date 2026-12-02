@@ -250,7 +250,6 @@
       .app-tabs { position: fixed; left: 9px; right: 9px; bottom: 8px; margin: 0; }
     }
   </style>
-  <script src="./supabase.js"></script>
 </head>
 <body>
   <main class="shell">
@@ -515,11 +514,158 @@
 
     const SUPABASE_URL = "https://vlkoghwllkilqsfyqftr.supabase.co";
     const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_EFVjI6qFyNK7bGAfhP0zLw_mPjBxMLi";
-    const cloudClient = window.supabase?.createClient
-      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-        })
-      : null;
+
+    function createTinySupabaseClient(baseUrl, publishableKey) {
+      const sessionKey = "xiaozhangyu-supabase-session";
+      const authListeners = new Set();
+
+      function readSession() {
+        try { return JSON.parse(localStorage.getItem(sessionKey) || "null"); }
+        catch (_) { return null; }
+      }
+
+      function saveSession(session) {
+        if (session) localStorage.setItem(sessionKey, JSON.stringify(session));
+        else localStorage.removeItem(sessionKey);
+      }
+
+      function parseJwt(token) {
+        try {
+          const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+          return JSON.parse(decodeURIComponent(atob(payload).split("").map(c => `%${c.charCodeAt(0).toString(16).padStart(2,"0")}`).join("")));
+        } catch (_) { return {}; }
+      }
+
+      function normalizeSession(data) {
+        if (!data?.access_token) return null;
+        const claims = parseJwt(data.access_token);
+        return {
+          access_token: data.access_token,
+          refresh_token: data.refresh_token,
+          expires_at: data.expires_at || Math.floor(Date.now()/1000) + (data.expires_in || 3600),
+          user: data.user || {id: claims.sub, email: claims.email}
+        };
+      }
+
+      async function request(path, options={}) {
+        const headers = {
+          apikey: publishableKey,
+          "Content-Type": "application/json",
+          ...(options.headers || {})
+        };
+        const response = await fetch(`${baseUrl}${path}`, {...options, headers});
+        const text = await response.text();
+        let data = null;
+        if (text) {
+          try { data = JSON.parse(text); }
+          catch (_) { data = text; }
+        }
+        if (!response.ok) {
+          const message = data?.message || data?.msg || data?.error_description || data?.error || `HTTP ${response.status}`;
+          return {data: null, error: {message}};
+        }
+        return {data, error: null};
+      }
+
+      async function refreshSession(session) {
+        if (!session?.refresh_token) return null;
+        const result = await request("/auth/v1/token?grant_type=refresh_token", {
+          method: "POST", body: JSON.stringify({refresh_token: session.refresh_token})
+        });
+        if (result.error) return null;
+        const refreshed = normalizeSession(result.data);
+        saveSession(refreshed);
+        return refreshed;
+      }
+
+      function notify(event, session) {
+        authListeners.forEach(listener => listener(event, session));
+      }
+
+      const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
+      if (hash.get("access_token")) {
+        const hashSession = normalizeSession({
+          access_token: hash.get("access_token"),
+          refresh_token: hash.get("refresh_token"),
+          expires_in: Number(hash.get("expires_in") || 3600)
+        });
+        saveSession(hashSession);
+        history.replaceState(null, "", `${location.pathname}${location.search}`);
+      }
+
+      class QueryBuilder {
+        constructor(table) { this.table=table; this.method="GET"; this.params=new URLSearchParams(); this.body=null; this.headers={}; }
+        select(columns="*") { this.method="GET"; this.params.set("select", columns); return this; }
+        delete() { this.method="DELETE"; return this; }
+        eq(column, value) { this.params.set(column, `eq.${value}`); return this; }
+        in(column, values) { this.params.set(column, `in.(${values.map(value => `"${String(value).replace(/"/g,"\\\"")}"`).join(",")})`); return this; }
+        async upsert(rows, options={}) {
+          const params = new URLSearchParams();
+          if (options.onConflict) params.set("on_conflict", options.onConflict);
+          return runRest(this.table, "POST", params, rows, {Prefer:"resolution=merge-duplicates,return=minimal"});
+        }
+        then(resolve, reject) { return runRest(this.table, this.method, this.params, this.body, this.headers).then(resolve, reject); }
+      }
+
+      async function getValidSession() {
+        let session = readSession();
+        if (session && session.expires_at <= Math.floor(Date.now()/1000) + 60) session = await refreshSession(session);
+        return session;
+      }
+
+      async function runRest(table, method, params, body, extraHeaders={}) {
+        const session = await getValidSession();
+        if (!session) return {data:null, error:{message:"登录状态已失效，请重新登录"}};
+        return request(`/rest/v1/${table}${params.toString()?`?${params}`:""}`, {
+          method,
+          body: body == null ? undefined : JSON.stringify(body),
+          headers: {Authorization:`Bearer ${session.access_token}`, ...extraHeaders}
+        });
+      }
+
+      return {
+        from(table) { return new QueryBuilder(table); },
+        auth: {
+          async getSession() {
+            const session = await getValidSession();
+            return {data:{session}, error:null};
+          },
+          onAuthStateChange(listener) {
+            authListeners.add(listener);
+            return {data:{subscription:{unsubscribe:()=>authListeners.delete(listener)}}};
+          },
+          async signInWithPassword({email, password}) {
+            const result = await request("/auth/v1/token?grant_type=password", {
+              method:"POST", body:JSON.stringify({email,password})
+            });
+            if (!result.error) {
+              const session = normalizeSession(result.data);
+              saveSession(session); notify("SIGNED_IN", session);
+              return {data:{session,user:session.user}, error:null};
+            }
+            return result;
+          },
+          async signUp({email, password, options={}}) {
+            const redirect = options.emailRedirectTo ? `?redirect_to=${encodeURIComponent(options.emailRedirectTo)}` : "";
+            const result = await request(`/auth/v1/signup${redirect}`, {
+              method:"POST", body:JSON.stringify({email,password})
+            });
+            if (result.error) return result;
+            const session = normalizeSession(result.data);
+            if (session) { saveSession(session); notify("SIGNED_IN", session); }
+            return {data:{session,user:result.data?.user || session?.user}, error:null};
+          },
+          async signOut() {
+            const session = readSession();
+            if (session) await request("/auth/v1/logout", {method:"POST", headers:{Authorization:`Bearer ${session.access_token}`}});
+            saveSession(null); notify("SIGNED_OUT", null);
+            return {error:null};
+          }
+        }
+      };
+    }
+
+    const cloudClient = createTinySupabaseClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
     let cloudUser = null;
     let cloudSyncBusy = false;
     let cloudPollTimer = null;
