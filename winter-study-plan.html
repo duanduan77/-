@@ -214,6 +214,18 @@
     .danger { color: #fff; background: #9b3e35; }
     .hint { color: var(--muted); font-size: 12px; line-height: 1.55; }
     .backup-box { display: none; }
+    .sync-panel { border: 1px solid rgba(141,61,47,.16); }
+    .sync-copy { margin: 0 0 13px; color: var(--muted); line-height: 1.6; }
+    .sync-actions { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+    .auth-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    .auth-grid input {
+      width: 100%; min-height: 46px; padding: 11px 12px;
+      border: 1px solid #d9c2aa; border-radius: 13px;
+      color: var(--cocoa); background: #fffdf7; font: inherit; font-size: 16px;
+    }
+    .auth-grid .sync-actions { grid-column: 1 / -1; }
+    .sync-message { min-height: 20px; margin-top: 9px; color: var(--pine); font-size: 12px; font-weight: 700; }
+    .sync-message.error { color: var(--berry); }
 
     @media (max-width: 760px) {
       .shell { width: min(100% - 18px, 620px); margin-top: 9px; }
@@ -228,6 +240,8 @@
       .date-nav { overflow-x: auto; }
       .date-nav button { white-space: nowrap; }
       .debt-form { grid-template-columns: 1fr; }
+      .auth-grid { grid-template-columns: 1fr; }
+      .auth-grid .sync-actions { grid-column: 1; }
       .field.full { grid-column: auto; }
       .app-tabs { bottom: 8px; top: auto; position: sticky; margin: 12px 0 8px; order: 99; }
       .shell { display: flex; flex-direction: column; }
@@ -257,6 +271,31 @@
           </div>
           <div class="countdown"><span>距离比赛保护期</span><strong id="countdown">—</strong></div>
         </div>
+      </section>
+
+      <section class="panel sync-panel">
+        <div class="panel-title">
+          <h2>手机与电脑同步</h2>
+          <span class="date-pill" id="syncBadge">本机保存</span>
+        </div>
+        <p class="sync-copy" id="syncStatus">当前记录只保存在这个设备。登录后会自动合并已有勾选和复习欠账。</p>
+        <div id="syncLoggedOut" class="sync-actions">
+          <button type="button" class="primary" id="openAuth">登录并同步</button>
+        </div>
+        <form id="authForm" class="auth-grid" hidden>
+          <input id="authEmail" type="email" autocomplete="email" placeholder="邮箱" required>
+          <input id="authPassword" type="password" autocomplete="current-password" minlength="6" placeholder="密码（至少6位）" required>
+          <div class="sync-actions">
+            <button type="submit" class="primary" id="signIn">登录</button>
+            <button type="button" id="signUp">第一次使用，注册</button>
+            <button type="button" id="cancelAuth">取消</button>
+          </div>
+        </form>
+        <div id="syncLoggedIn" class="sync-actions" hidden>
+          <button type="button" class="primary" id="syncNow">立即同步</button>
+          <button type="button" id="signOut">退出登录</button>
+        </div>
+        <div id="syncMessage" class="sync-message" aria-live="polite"></div>
       </section>
 
       <section class="panel">
@@ -473,9 +512,172 @@
     const earlyLimit = addDays(actualToday, 2);
     let selected = plan[actualToday] ? actualToday : (actualToday < first ? first : last);
 
+    const SUPABASE_URL = "https://vlkoghwllkilqsfyqftr.supabase.co";
+    const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_EFVjI6qFyNK7bGAfhP0zLw_mPjBxMLi";
+
+    function createTinySupabaseClient(baseUrl, publishableKey) {
+      const sessionKey = "xiaozhangyu-supabase-session";
+      const authListeners = new Set();
+
+      function readSession() {
+        try { return JSON.parse(localStorage.getItem(sessionKey) || "null"); }
+        catch (_) { return null; }
+      }
+
+      function saveSession(session) {
+        if (session) localStorage.setItem(sessionKey, JSON.stringify(session));
+        else localStorage.removeItem(sessionKey);
+      }
+
+      function parseJwt(token) {
+        try {
+          const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+          return JSON.parse(decodeURIComponent(atob(payload).split("").map(c => `%${c.charCodeAt(0).toString(16).padStart(2,"0")}`).join("")));
+        } catch (_) { return {}; }
+      }
+
+      function normalizeSession(data) {
+        if (!data?.access_token) return null;
+        const claims = parseJwt(data.access_token);
+        return {
+          access_token: data.access_token,
+          refresh_token: data.refresh_token,
+          expires_at: data.expires_at || Math.floor(Date.now()/1000) + (data.expires_in || 3600),
+          user: data.user || {id: claims.sub, email: claims.email}
+        };
+      }
+
+      async function request(path, options={}) {
+        const headers = {
+          apikey: publishableKey,
+          "Content-Type": "application/json",
+          ...(options.headers || {})
+        };
+        const response = await fetch(`${baseUrl}${path}`, {...options, headers});
+        const text = await response.text();
+        let data = null;
+        if (text) {
+          try { data = JSON.parse(text); }
+          catch (_) { data = text; }
+        }
+        if (!response.ok) {
+          const message = data?.message || data?.msg || data?.error_description || data?.error || `HTTP ${response.status}`;
+          return {data: null, error: {message}};
+        }
+        return {data, error: null};
+      }
+
+      async function refreshSession(session) {
+        if (!session?.refresh_token) return null;
+        const result = await request("/auth/v1/token?grant_type=refresh_token", {
+          method: "POST", body: JSON.stringify({refresh_token: session.refresh_token})
+        });
+        if (result.error) return null;
+        const refreshed = normalizeSession(result.data);
+        saveSession(refreshed);
+        return refreshed;
+      }
+
+      function notify(event, session) {
+        authListeners.forEach(listener => listener(event, session));
+      }
+
+      const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
+      if (hash.get("access_token")) {
+        const hashSession = normalizeSession({
+          access_token: hash.get("access_token"),
+          refresh_token: hash.get("refresh_token"),
+          expires_in: Number(hash.get("expires_in") || 3600)
+        });
+        saveSession(hashSession);
+        history.replaceState(null, "", `${location.pathname}${location.search}`);
+      }
+
+      class QueryBuilder {
+        constructor(table) { this.table=table; this.method="GET"; this.params=new URLSearchParams(); this.body=null; this.headers={}; }
+        select(columns="*") { this.method="GET"; this.params.set("select", columns); return this; }
+        delete() { this.method="DELETE"; return this; }
+        eq(column, value) { this.params.set(column, `eq.${value}`); return this; }
+        in(column, values) { this.params.set(column, `in.(${values.map(value => `"${String(value).replace(/"/g,"\\\"")}"`).join(",")})`); return this; }
+        async upsert(rows, options={}) {
+          const params = new URLSearchParams();
+          if (options.onConflict) params.set("on_conflict", options.onConflict);
+          return runRest(this.table, "POST", params, rows, {Prefer:"resolution=merge-duplicates,return=minimal"});
+        }
+        then(resolve, reject) { return runRest(this.table, this.method, this.params, this.body, this.headers).then(resolve, reject); }
+      }
+
+      async function getValidSession() {
+        let session = readSession();
+        if (session && session.expires_at <= Math.floor(Date.now()/1000) + 60) session = await refreshSession(session);
+        return session;
+      }
+
+      async function runRest(table, method, params, body, extraHeaders={}) {
+        const session = await getValidSession();
+        if (!session) return {data:null, error:{message:"登录状态已失效，请重新登录"}};
+        return request(`/rest/v1/${table}${params.toString()?`?${params}`:""}`, {
+          method,
+          body: body == null ? undefined : JSON.stringify(body),
+          headers: {Authorization:`Bearer ${session.access_token}`, ...extraHeaders}
+        });
+      }
+
+      return {
+        from(table) { return new QueryBuilder(table); },
+        auth: {
+          async getSession() {
+            const session = await getValidSession();
+            return {data:{session}, error:null};
+          },
+          onAuthStateChange(listener) {
+            authListeners.add(listener);
+            return {data:{subscription:{unsubscribe:()=>authListeners.delete(listener)}}};
+          },
+          async signInWithPassword({email, password}) {
+            const result = await request("/auth/v1/token?grant_type=password", {
+              method:"POST", body:JSON.stringify({email,password})
+            });
+            if (!result.error) {
+              const session = normalizeSession(result.data);
+              saveSession(session); notify("SIGNED_IN", session);
+              return {data:{session,user:session.user}, error:null};
+            }
+            return result;
+          },
+          async signUp({email, password, options={}}) {
+            const redirect = options.emailRedirectTo ? `?redirect_to=${encodeURIComponent(options.emailRedirectTo)}` : "";
+            const result = await request(`/auth/v1/signup${redirect}`, {
+              method:"POST", body:JSON.stringify({email,password})
+            });
+            if (result.error) return result;
+            const session = normalizeSession(result.data);
+            if (session) { saveSession(session); notify("SIGNED_IN", session); }
+            return {data:{session,user:result.data?.user || session?.user}, error:null};
+          },
+          async signOut() {
+            const session = readSession();
+            if (session) await request("/auth/v1/logout", {method:"POST", headers:{Authorization:`Bearer ${session.access_token}`}});
+            saveSession(null); notify("SIGNED_OUT", null);
+            return {error:null};
+          }
+        }
+      };
+    }
+
+    const cloudClient = createTinySupabaseClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+    let cloudUser = null;
+    let cloudSyncBusy = false;
+    let cloudPollTimer = null;
+
     function storageKey(date, idx) { return `warm-winter-study:${date}:${idx}`; }
+    function cloudTaskKey(date, idx) { return `${date}:${idx}`; }
     function isDone(date, idx) { return localStorage.getItem(storageKey(date, idx)) === "1"; }
-    function setDone(date, idx, value) { localStorage.setItem(storageKey(date, idx), value ? "1" : "0"); }
+    function setDone(date, idx, value) {
+      localStorage.setItem(storageKey(date, idx), value ? "1" : "0");
+      localStorage.setItem(`${storageKey(date, idx)}:updated`, new Date().toISOString());
+      syncTaskToCloud(date, idx, value);
+    }
 
     function createTaskRow(t, date, i, mode="normal") {
       const locked = date > earlyLimit;
@@ -584,6 +786,9 @@
 
     const activePageKey = "xiaozhangyu-active-page";
     const debtStorageKey = "xiaozhangyu-review-debts";
+    const pendingTaskSyncsKey = "xiaozhangyu-pending-task-syncs";
+    const pendingDebtUpsertsKey = "xiaozhangyu-pending-debt-upserts";
+    const pendingDebtDeletesKey = "xiaozhangyu-pending-debt-deletes";
     const validPages = ["today", "progress", "debts"];
     let editingDebtId = null;
 
@@ -618,6 +823,26 @@
       localStorage.setItem(debtStorageKey, JSON.stringify(debts));
     }
 
+    function loadStringList(key) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key) || "[]");
+        return Array.isArray(value) ? value : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function saveStringList(key, values) {
+      localStorage.setItem(key, JSON.stringify([...new Set(values.map(String))]));
+    }
+
+    const loadPendingTaskSyncs = () => loadStringList(pendingTaskSyncsKey);
+    const savePendingTaskSyncs = values => saveStringList(pendingTaskSyncsKey, values);
+    const loadPendingDebtUpserts = () => loadStringList(pendingDebtUpsertsKey);
+    const savePendingDebtUpserts = values => saveStringList(pendingDebtUpsertsKey, values);
+    const loadPendingDebtDeletes = () => loadStringList(pendingDebtDeletesKey);
+    const savePendingDebtDeletes = values => saveStringList(pendingDebtDeletesKey, values);
+
     function formatDebtTime(value) {
       const d = new Date(value);
       if (Number.isNaN(d.getTime())) return "日期未知";
@@ -629,8 +854,14 @@
       const index = debts.findIndex(item => item.id === id);
       if (index < 0) return;
       if (action === "toggle") debts[index].done = !debts[index].done;
-      if (action === "delete") debts.splice(index, 1);
+      const changedItem = action === "toggle" ? {...debts[index], updatedAt: new Date().toISOString()} : null;
+      if (action === "toggle") debts[index] = changedItem;
+      if (action === "delete") {
+        debts.splice(index, 1);
+        deleteDebtFromCloud(id);
+      }
       saveDebts(debts);
+      if (changedItem) syncDebtToCloud(changedItem);
       renderDebts();
     }
 
@@ -728,6 +959,7 @@
       const content = document.getElementById("debtContent").value.trim();
       if (!content) return;
       const debts = loadDebts();
+      let savedItem = null;
       if (editingDebtId) {
         const index = debts.findIndex(item => item.id === editingDebtId);
         if (index >= 0) {
@@ -739,9 +971,10 @@
             important: document.getElementById("debtImportant").checked,
             updatedAt: new Date().toISOString()
           };
+          savedItem = debts[index];
         }
       } else {
-        debts.push({
+        savedItem = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           course: document.getElementById("debtCourse").value,
           type: document.getElementById("debtType").value,
@@ -749,9 +982,11 @@
           important: document.getElementById("debtImportant").checked,
           done: false,
           createdAt: new Date().toISOString()
-        });
+        };
+        debts.push(savedItem);
       }
       saveDebts(debts);
+      if (savedItem) syncDebtToCloud(savedItem);
       resetDebtForm();
       renderDebts();
       document.getElementById("debtContent").focus();
@@ -777,12 +1012,294 @@
       URL.revokeObjectURL(url);
     });
 
+    function setSyncMessage(message, isError=false) {
+      const box = document.getElementById("syncMessage");
+      box.textContent = message;
+      box.classList.toggle("error", isError);
+    }
+
+    function updateSyncUI() {
+      const loggedIn = Boolean(cloudUser);
+      document.getElementById("syncLoggedOut").hidden = loggedIn;
+      document.getElementById("syncLoggedIn").hidden = !loggedIn;
+      document.getElementById("authForm").hidden = true;
+      document.getElementById("syncBadge").textContent = loggedIn ? "云端同步中" : "本机保存";
+      document.getElementById("syncStatus").textContent = loggedIn
+        ? `已登录 ${cloudUser.email || "当前账号"}。手机和电脑使用同一账号即可同步。`
+        : "当前记录只保存在这个设备。登录后会自动合并已有勾选和复习欠账。";
+    }
+
+    function localDebtToCloud(item) {
+      return {
+        user_id: cloudUser.id,
+        id: String(item.id),
+        course: item.course || "其他",
+        record_type: item.type || "跳过的知识点",
+        content: item.content || "",
+        important: Boolean(item.important),
+        done: Boolean(item.done),
+        created_at: item.createdAt || new Date().toISOString(),
+        updated_at: item.updatedAt || item.createdAt || new Date().toISOString()
+      };
+    }
+
+    function cloudDebtToLocal(item) {
+      return {
+        id: item.id,
+        course: item.course,
+        type: item.record_type,
+        content: item.content,
+        important: item.important,
+        done: item.done,
+        createdAt: item.created_at,
+        updatedAt: item.updated_at
+      };
+    }
+
+    async function syncTaskToCloud(date, idx, done) {
+      const taskKey = cloudTaskKey(date, idx);
+      savePendingTaskSyncs([...loadPendingTaskSyncs(), taskKey]);
+      if (!cloudClient || !cloudUser) return;
+      const {error} = await cloudClient.from("task_progress").upsert({
+        user_id: cloudUser.id,
+        task_key: taskKey,
+        status: done ? "done" : "pending",
+        updated_at: localStorage.getItem(`${storageKey(date, idx)}:updated`) || new Date().toISOString()
+      }, {onConflict: "user_id,task_key"});
+      if (error) setSyncMessage(`本地已保存，云端稍后重试：${error.message}`, true);
+      else {
+        savePendingTaskSyncs(loadPendingTaskSyncs().filter(value => value !== taskKey));
+        setSyncMessage("已同步到云端");
+      }
+    }
+
+    async function syncDebtToCloud(item) {
+      const id = String(item.id);
+      savePendingDebtUpserts([...loadPendingDebtUpserts(), id]);
+      if (!cloudClient || !cloudUser) return;
+      const {error} = await cloudClient.from("review_debts").upsert(
+        localDebtToCloud(item), {onConflict: "user_id,id"}
+      );
+      if (error) setSyncMessage(`欠账已保存在本机，云端稍后重试：${error.message}`, true);
+      else {
+        savePendingDebtUpserts(loadPendingDebtUpserts().filter(value => value !== id));
+        setSyncMessage("复习欠账已同步");
+      }
+    }
+
+    async function deleteDebtFromCloud(id) {
+      const stringId = String(id);
+      savePendingDebtUpserts(loadPendingDebtUpserts().filter(value => value !== stringId));
+      const pending = loadPendingDebtDeletes();
+      if (!pending.includes(stringId)) pending.push(stringId);
+      savePendingDebtDeletes(pending);
+      if (!cloudClient || !cloudUser) return;
+      const {error} = await cloudClient.from("review_debts")
+        .delete().eq("user_id", cloudUser.id).eq("id", stringId);
+      if (!error) savePendingDebtDeletes(loadPendingDebtDeletes().filter(value => value !== stringId));
+      else setSyncMessage("欠账已从本机删除，云端将在恢复连接后删除", true);
+    }
+
+    async function flushPendingTaskSyncs() {
+      const pending = loadPendingTaskSyncs();
+      if (!pending.length) return;
+      const rows = pending.map(taskKey => {
+        const match = taskKey.match(/^(\d{4}-\d{2}-\d{2}):(\d+)$/);
+        if (!match || !plan[match[1]] || !plan[match[1]][Number(match[2])]) return null;
+        const date = match[1], idx = Number(match[2]);
+        return {
+          user_id: cloudUser.id,
+          task_key: taskKey,
+          status: isDone(date, idx) ? "done" : "pending",
+          updated_at: localStorage.getItem(`${storageKey(date, idx)}:updated`) || new Date().toISOString()
+        };
+      }).filter(Boolean);
+      if (!rows.length) {
+        savePendingTaskSyncs([]);
+        return;
+      }
+      const {error} = await cloudClient.from("task_progress")
+        .upsert(rows, {onConflict: "user_id,task_key"});
+      if (error) throw error;
+      savePendingTaskSyncs([]);
+    }
+
+    async function flushPendingDebtUpserts() {
+      const pending = new Set(loadPendingDebtUpserts());
+      if (!pending.size) return;
+      const rows = loadDebts().filter(item => pending.has(String(item.id))).map(localDebtToCloud);
+      if (!rows.length) {
+        savePendingDebtUpserts([]);
+        return;
+      }
+      const {error} = await cloudClient.from("review_debts")
+        .upsert(rows, {onConflict: "user_id,id"});
+      if (error) throw error;
+      savePendingDebtUpserts([]);
+    }
+
+    async function flushPendingDebtDeletes() {
+      if (!cloudClient || !cloudUser) return;
+      const ids = loadPendingDebtDeletes();
+      if (!ids.length) return;
+      const {error} = await cloudClient.from("review_debts")
+        .delete().eq("user_id", cloudUser.id).in("id", ids);
+      if (!error) savePendingDebtDeletes([]);
+    }
+
+    async function uploadExistingLocalData() {
+      const taskRows = [];
+      keys.forEach(date => plan[date].forEach((_, idx) => {
+        if (isDone(date, idx)) taskRows.push({
+          user_id: cloudUser.id,
+          task_key: cloudTaskKey(date, idx),
+          status: "done",
+          updated_at: localStorage.getItem(`${storageKey(date, idx)}:updated`) || new Date().toISOString()
+        });
+      }));
+      if (taskRows.length) {
+        const {error} = await cloudClient.from("task_progress")
+          .upsert(taskRows, {onConflict: "user_id,task_key"});
+        if (error) throw error;
+      }
+      const debtRows = loadDebts().map(localDebtToCloud);
+      if (debtRows.length) {
+        const {error} = await cloudClient.from("review_debts")
+          .upsert(debtRows, {onConflict: "user_id,id"});
+        if (error) throw error;
+      }
+      savePendingTaskSyncs([]);
+      savePendingDebtUpserts([]);
+    }
+
+    async function pullCloudData() {
+      const [tasksResult, debtsResult] = await Promise.all([
+        cloudClient.from("task_progress").select("task_key,status,updated_at").eq("user_id", cloudUser.id),
+        cloudClient.from("review_debts").select("id,course,record_type,content,important,done,created_at,updated_at").eq("user_id", cloudUser.id)
+      ]);
+      if (tasksResult.error) throw tasksResult.error;
+      if (debtsResult.error) throw debtsResult.error;
+      const pendingTasks = new Set(loadPendingTaskSyncs());
+      tasksResult.data.forEach(item => {
+        if (pendingTasks.has(item.task_key)) return;
+        const match = item.task_key.match(/^(\d{4}-\d{2}-\d{2}):(\d+)$/);
+        if (!match || !plan[match[1]] || !plan[match[1]][Number(match[2])]) return;
+        localStorage.setItem(storageKey(match[1], Number(match[2])), item.status === "done" ? "1" : "0");
+        if (item.updated_at) localStorage.setItem(`${storageKey(match[1], Number(match[2]))}:updated`, item.updated_at);
+      });
+      const pendingDeletes = new Set(loadPendingDebtDeletes());
+      const pendingUpserts = new Set(loadPendingDebtUpserts());
+      const localPending = loadDebts().filter(item => pendingUpserts.has(String(item.id)));
+      const mergedDebts = debtsResult.data
+        .filter(item => !pendingDeletes.has(String(item.id)) && !pendingUpserts.has(String(item.id)))
+        .map(cloudDebtToLocal)
+        .concat(localPending);
+      saveDebts(mergedDebts);
+      renderTasks(); renderProgress(); renderTracks(); renderDebts();
+    }
+
+    async function syncAll(forceMigration=false) {
+      if (!cloudClient || !cloudUser || cloudSyncBusy) return;
+      cloudSyncBusy = true;
+      setSyncMessage("正在同步……");
+      try {
+        await flushPendingDebtDeletes();
+        const migrationKey = `xiaozhangyu-cloud-migrated:${cloudUser.id}`;
+        if (forceMigration || localStorage.getItem(migrationKey) !== "1") {
+          await uploadExistingLocalData();
+          localStorage.setItem(migrationKey, "1");
+        } else {
+          await flushPendingTaskSyncs();
+          await flushPendingDebtUpserts();
+        }
+        await pullCloudData();
+        document.getElementById("syncBadge").textContent = "已同步";
+        setSyncMessage(`同步完成 · ${new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})}`);
+      } catch (error) {
+        setSyncMessage(`本机数据安全，云端连接失败：${error.message}`, true);
+      } finally {
+        cloudSyncBusy = false;
+      }
+    }
+
+    async function applySession(session) {
+      cloudUser = session?.user || null;
+      updateSyncUI();
+      if (cloudPollTimer) clearInterval(cloudPollTimer);
+      cloudPollTimer = null;
+      if (cloudUser) {
+        await syncAll();
+        cloudPollTimer = setInterval(() => {
+          if (!document.hidden) syncAll();
+        }, 15000);
+      }
+    }
+
+    async function initCloudSync() {
+      if (!cloudClient) {
+        setSyncMessage("云端组件暂未加载；本地保存不受影响", true);
+        return;
+      }
+      const {data, error} = await cloudClient.auth.getSession();
+      if (error) setSyncMessage(error.message, true);
+      await applySession(data?.session || null);
+      cloudClient.auth.onAuthStateChange((_event, session) => {
+        setTimeout(() => applySession(session), 0);
+      });
+    }
+
+    document.getElementById("openAuth").addEventListener("click", () => {
+      document.getElementById("syncLoggedOut").hidden = true;
+      document.getElementById("authForm").hidden = false;
+      document.getElementById("authEmail").focus();
+    });
+    document.getElementById("cancelAuth").addEventListener("click", () => {
+      document.getElementById("authForm").hidden = true;
+      document.getElementById("syncLoggedOut").hidden = false;
+      setSyncMessage("");
+    });
+    document.getElementById("authForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!cloudClient) return;
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
+      setSyncMessage("正在登录……");
+      const {error} = await cloudClient.auth.signInWithPassword({email, password});
+      if (error) setSyncMessage(`登录失败：${error.message}`, true);
+    });
+    document.getElementById("signUp").addEventListener("click", async () => {
+      if (!cloudClient) return;
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
+      if (!email || password.length < 6) {
+        setSyncMessage("请填写邮箱，并设置至少6位密码", true);
+        return;
+      }
+      setSyncMessage("正在注册……");
+      const {data, error} = await cloudClient.auth.signUp({
+        email, password,
+        options: {emailRedirectTo: `${location.origin}${location.pathname}`}
+      });
+      if (error) setSyncMessage(`注册失败：${error.message}`, true);
+      else if (!data.session) setSyncMessage("验证邮件已发送，请在邮箱中点开验证链接后回到本站登录");
+      else setSyncMessage("注册成功，正在同步……");
+    });
+    document.getElementById("syncNow").addEventListener("click", () => syncAll());
+    document.getElementById("signOut").addEventListener("click", async () => {
+      if (cloudClient) await cloudClient.auth.signOut();
+      setSyncMessage("已退出；本机记录仍然保留");
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && cloudUser) syncAll();
+    });
+
     const eventDate=parseISO("2026-12-18");
     const todayDate=parseISO(actualToday);
     const days=Math.ceil((eventDate-todayDate)/86400000);
     document.getElementById("countdown").textContent=days>0?`${days} 天`:days===0?"今天开始":"已进入";
     renderTasks(); renderProgress(); renderAllDays(); renderMilestones(); renderTracks(); renderDebts();
     showPage(localStorage.getItem(activePageKey) || "today", false);
+    initCloudSync();
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js"));
     }
