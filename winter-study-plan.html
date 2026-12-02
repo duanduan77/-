@@ -175,42 +175,90 @@
 
     .footer-note { margin-top: 14px; color: rgba(255,255,255,.88); text-align: center; font-size: 12px; }
 
+    .app-tabs {
+      position: sticky; top: 8px; z-index: 20;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px;
+      margin: 12px 0 18px; padding: 7px;
+      border-radius: 18px; background: rgba(255,248,233,.9); box-shadow: 0 8px 24px rgba(76,43,30,.14);
+      backdrop-filter: blur(12px);
+    }
+    .app-tab { min-height: 44px; font-weight: 800; background: transparent; }
+    .app-tab.active { color: #fff; background: var(--berry); }
+    .app-page[hidden] { display: none !important; }
+    .page-stack { display: grid; gap: 18px; }
+    .debt-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .field { display: grid; gap: 6px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { color: var(--muted); font-size: 13px; font-weight: 800; }
+    .field select, .field textarea, .field input {
+      width: 100%; min-height: 46px; padding: 11px 12px;
+      border: 1px solid #d9c2aa; border-radius: 13px;
+      color: var(--cocoa); background: #fffdf7; font: inherit; font-size: 16px;
+    }
+    .field textarea { min-height: 110px; resize: vertical; line-height: 1.55; }
+    .form-actions, .debt-toolbar { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+    .debt-toolbar { justify-content: space-between; margin-bottom: 14px; }
+    .debt-list { display: grid; gap: 11px; }
+    .debt-item { padding: 15px; border-radius: 16px; background: rgba(255,255,255,.72); border-left: 5px solid var(--gold); }
+    .debt-item.important { border-left-color: var(--berry); }
+    .debt-item.done { opacity: .55; }
+    .debt-item.done .debt-content { text-decoration: line-through; }
+    .debt-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+    .debt-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .mini-tag { padding: 3px 8px; border-radius: 99px; color: white; background: var(--pine); font-size: 11px; font-weight: 800; }
+    .mini-tag.type { background: #9a7041; }
+    .mini-tag.hot { background: var(--berry); }
+    .debt-content { margin: 10px 0 8px; white-space: pre-wrap; line-height: 1.6; }
+    .debt-meta { color: var(--muted); font-size: 11px; }
+    .debt-actions { display: flex; gap: 7px; margin-top: 11px; }
+    .danger { color: #fff; background: #9b3e35; }
+    .hint { color: var(--muted); font-size: 12px; line-height: 1.55; }
+    .backup-box { display: none; }
+
     @media (max-width: 760px) {
       .shell { width: min(100% - 18px, 620px); margin-top: 9px; }
-      .hero { padding: 23px 19px 20px; border-radius: 22px; }
-      .hero::after { position: static; display: block; margin-top: 14px; }
+      body { font-size: 16px; }
+      .hero { padding: 22px 18px 19px; border-radius: 22px; }
+      .hero::after { content: "🍎  🍫  🎄"; position: static; display: block; margin-top: 14px; font-size: 28px; }
       .summary, .main-grid, .tracker-grid { grid-template-columns: 1fr; }
       .panel { padding: 17px; border-radius: 21px; }
-      .task { padding: 13px 11px; }
+      .task { padding: 15px 12px; }
+      .task-text { font-size: 16px; }
+      .subject, .task-meta, .track-foot, .milestone span { font-size: 12px; }
       .date-nav { overflow-x: auto; }
       .date-nav button { white-space: nowrap; }
+      .debt-form { grid-template-columns: 1fr; }
+      .field.full { grid-column: auto; }
+      .app-tabs { bottom: 8px; top: auto; position: sticky; margin: 12px 0 8px; order: 99; }
+      .shell { display: flex; flex-direction: column; }
+      .app-page { order: 1; }
+      .footer-note { order: 2; margin-bottom: 72px; }
+      .app-tabs { position: fixed; left: 9px; right: 9px; bottom: 8px; margin: 0; }
     }
   </style>
 </head>
 <body>
   <main class="shell">
-    <section class="hero">
-      <div class="eyebrow">DECEMBER · ONE STEP AT A TIME</div>
-      <h1>小章鱼12月加油</h1>
-      <p class="subtitle">不用同时担心所有事情。任务会根据勾选状态自动向前滚动。</p>
-      <div class="summary">
-        <div class="progress-card">
-          <div class="progress-row"><strong>追课阶段完成度</strong><span id="progressText">0%</span></div>
-          <div class="bar"><i id="progressBar"></i></div>
+    <nav class="app-tabs" aria-label="页面切换">
+      <button class="app-tab active" data-page="today" aria-selected="true">✓ 今日任务</button>
+      <button class="app-tab" data-page="progress" aria-selected="false">↗ 进度地图</button>
+      <button class="app-tab" data-page="debts" aria-selected="false">✎ 复习欠账</button>
+    </nav>
+
+    <section class="app-page page-stack" id="page-today">
+      <section class="hero">
+        <div class="eyebrow">DECEMBER · ONE STEP AT A TIME</div>
+        <h1>小章鱼12月加油</h1>
+        <p class="subtitle">不用同时担心所有事情。任务会根据勾选状态自动向前滚动。</p>
+        <div class="summary">
+          <div class="progress-card">
+            <div class="progress-row"><strong>追课阶段完成度</strong><span id="progressText">0%</span></div>
+            <div class="bar"><i id="progressBar"></i></div>
+          </div>
+          <div class="countdown"><span>距离比赛保护期</span><strong id="countdown">—</strong></div>
         </div>
-        <div class="countdown"><span>距离比赛保护期</span><strong id="countdown">—</strong></div>
-      </div>
-    </section>
+      </section>
 
-    <section class="panel tracker-panel">
-      <div class="panel-title">
-        <h2>距离老师还有多远</h2>
-        <span class="date-pill">勾选后自动前进</span>
-      </div>
-      <div class="tracker-grid" id="trackerGrid"></div>
-    </section>
-
-    <div class="main-grid">
       <section class="panel">
         <div class="panel-title">
           <h2 id="todayHeading">今日待办</h2>
@@ -228,14 +276,65 @@
           <div class="all-days" id="allDays"></div>
         </details>
       </section>
+    </section>
 
-      <aside class="panel">
+    <section class="app-page page-stack" id="page-progress" hidden>
+      <section class="panel tracker-panel">
+        <div class="panel-title">
+          <h2>距离老师还有多远</h2>
+          <span class="date-pill">勾选后自动前进</span>
+        </div>
+        <div class="tracker-grid" id="trackerGrid"></div>
+      </section>
+      <section class="panel">
         <div class="panel-title"><h2>追平时间线</h2><span>🍫</span></div>
         <div class="milestones" id="milestones"></div>
-      </aside>
-    </div>
+      </section>
+    </section>
 
-    <div class="footer-note">✓ 勾选会自动保存在这台设备上　·　🍎 12月18—20日为舞蹈比赛保护期</div>
+    <section class="app-page page-stack" id="page-debts" hidden>
+      <section class="panel">
+        <div class="panel-title"><h2>记下今天跳过的东西</h2><span class="date-pill">期末再收回来</span></div>
+        <form id="debtForm" class="debt-form">
+          <div class="field">
+            <label for="debtCourse">课程</label>
+            <select id="debtCourse" required>
+              <option value="数据结构">数据结构</option><option value="大学物理">大学物理</option>
+              <option value="概率论">概率论</option><option value="复变函数">复变函数</option>
+              <option value="其他">其他</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="debtType">记录类型</label>
+            <select id="debtType" required>
+              <option value="跳过的知识点">跳过的知识点</option><option value="没做的题目">没做的题目</option>
+              <option value="没补的作业">没补的作业</option><option value="期末重点">期末重点</option>
+              <option value="易错点">易错点</option>
+            </select>
+          </div>
+          <div class="field full">
+            <label for="debtContent">具体内容</label>
+            <textarea id="debtContent" required placeholder="例如：17.3 感生电动势的例题2先跳过；期末复习时重新推一遍。"></textarea>
+          </div>
+          <div class="field full">
+            <label><input id="debtImportant" type="checkbox" style="width:auto;min-height:auto"> 标记为重点，期末优先处理</label>
+          </div>
+          <div class="form-actions field full">
+            <button type="submit" class="primary">保存到欠账本</button>
+            <span class="hint">内容只保存在当前手机或电脑；可随时导出备份。</span>
+          </div>
+        </form>
+      </section>
+      <section class="panel">
+        <div class="debt-toolbar">
+          <div><strong>待回收清单</strong> <span class="hint" id="debtCount"></span></div>
+          <button id="exportDebts" type="button">导出备份</button>
+        </div>
+        <div class="debt-list" id="debtList"></div>
+      </section>
+    </section>
+
+    <div class="footer-note">✓ 任务与欠账保存在当前设备　·　🍎 12月18—20日为舞蹈比赛保护期</div>
   </main>
 
   <script>
@@ -482,11 +581,164 @@
     document.getElementById("nextDay").onclick=()=>moveDay(1);
     document.getElementById("goToday").onclick=()=>{selected=plan[actualToday]?actualToday:(actualToday<first?first:last);renderTasks();};
 
+    const activePageKey = "xiaozhangyu-active-page";
+    const debtStorageKey = "xiaozhangyu-review-debts";
+    const validPages = ["today", "progress", "debts"];
+
+    function showPage(page, remember=true) {
+      if (!validPages.includes(page)) page = "today";
+      document.querySelectorAll(".app-page").forEach(section => {
+        section.hidden = section.id !== `page-${page}`;
+      });
+      document.querySelectorAll(".app-tab").forEach(tab => {
+        const active = tab.dataset.page === page;
+        tab.classList.toggle("active", active);
+        tab.setAttribute("aria-selected", String(active));
+      });
+      if (remember) localStorage.setItem(activePageKey, page);
+      window.scrollTo({top: 0, behavior: "smooth"});
+    }
+
+    document.querySelectorAll(".app-tab").forEach(tab => {
+      tab.addEventListener("click", () => showPage(tab.dataset.page));
+    });
+
+    function loadDebts() {
+      try {
+        const value = JSON.parse(localStorage.getItem(debtStorageKey) || "[]");
+        return Array.isArray(value) ? value : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function saveDebts(debts) {
+      localStorage.setItem(debtStorageKey, JSON.stringify(debts));
+    }
+
+    function formatDebtTime(value) {
+      const d = new Date(value);
+      if (Number.isNaN(d.getTime())) return "日期未知";
+      return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function updateDebt(id, action) {
+      const debts = loadDebts();
+      const index = debts.findIndex(item => item.id === id);
+      if (index < 0) return;
+      if (action === "toggle") debts[index].done = !debts[index].done;
+      if (action === "delete") debts.splice(index, 1);
+      saveDebts(debts);
+      renderDebts();
+    }
+
+    function renderDebts() {
+      const list = document.getElementById("debtList");
+      const debts = loadDebts().sort((a, b) => {
+        const rank = item => item.done ? 2 : item.important ? 0 : 1;
+        return rank(a) - rank(b) || String(b.createdAt).localeCompare(String(a.createdAt));
+      });
+      const openCount = debts.filter(item => !item.done).length;
+      const importantCount = debts.filter(item => !item.done && item.important).length;
+      document.getElementById("debtCount").textContent = debts.length
+        ? `（待回收 ${openCount} 条${importantCount ? `，其中重点 ${importantCount} 条` : ""}）`
+        : "（还没有记录）";
+      list.innerHTML = "";
+      if (!debts.length) {
+        list.innerHTML = `<div class="empty">今天没有欠下的内容。以后临时跳过知识点、题目或作业，就在这里记一笔。</div>`;
+        return;
+      }
+      debts.forEach(item => {
+        const card = document.createElement("article");
+        card.className = `debt-item${item.important ? " important" : ""}${item.done ? " done" : ""}`;
+        const head = document.createElement("div");
+        head.className = "debt-head";
+        const tags = document.createElement("div");
+        tags.className = "debt-tags";
+        [item.course, item.type].forEach(textValue => {
+          const tag = document.createElement("span");
+          tag.className = "date-pill";
+          tag.textContent = textValue;
+          tags.appendChild(tag);
+        });
+        if (item.important) {
+          const important = document.createElement("span");
+          important.className = "date-pill";
+          important.textContent = "★ 重点";
+          tags.appendChild(important);
+        }
+        const state = document.createElement("strong");
+        state.textContent = item.done ? "已回收" : "待回收";
+        head.append(tags, state);
+        const content = document.createElement("div");
+        content.className = "debt-content";
+        content.textContent = item.content;
+        const meta = document.createElement("div");
+        meta.className = "debt-meta";
+        meta.textContent = `记录于 ${formatDebtTime(item.createdAt)}`;
+        const actions = document.createElement("div");
+        actions.className = "debt-actions";
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.textContent = item.done ? "重新放回待办" : "标记为已回收";
+        toggle.addEventListener("click", () => updateDebt(item.id, "toggle"));
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "删除";
+        remove.addEventListener("click", () => {
+          if (confirm("确定删除这条复习欠账吗？")) updateDebt(item.id, "delete");
+        });
+        actions.append(toggle, remove);
+        card.append(head, content, meta, actions);
+        list.appendChild(card);
+      });
+    }
+
+    document.getElementById("debtForm").addEventListener("submit", event => {
+      event.preventDefault();
+      const content = document.getElementById("debtContent").value.trim();
+      if (!content) return;
+      const debts = loadDebts();
+      debts.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        course: document.getElementById("debtCourse").value,
+        type: document.getElementById("debtType").value,
+        content,
+        important: document.getElementById("debtImportant").checked,
+        done: false,
+        createdAt: new Date().toISOString()
+      });
+      saveDebts(debts);
+      document.getElementById("debtContent").value = "";
+      document.getElementById("debtImportant").checked = false;
+      renderDebts();
+      document.getElementById("debtContent").focus();
+    });
+
+    document.getElementById("exportDebts").addEventListener("click", () => {
+      const debts = loadDebts();
+      const exportData = {
+        exportedAt: new Date().toISOString(),
+        title: "小章鱼复习欠账",
+        records: debts
+      };
+      const blob = new Blob([JSON.stringify(exportData, null, 2)], {type: "application/json;charset=utf-8"});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `小章鱼复习欠账-${actualToday}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    });
+
     const eventDate=parseISO("2026-12-18");
     const todayDate=parseISO(actualToday);
     const days=Math.ceil((eventDate-todayDate)/86400000);
     document.getElementById("countdown").textContent=days>0?`${days} 天`:days===0?"今天开始":"已进入";
-    renderTasks(); renderProgress(); renderAllDays(); renderMilestones(); renderTracks();
+    renderTasks(); renderProgress(); renderAllDays(); renderMilestones(); renderTracks(); renderDebts();
+    showPage(localStorage.getItem(activePageKey) || "today", false);
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js"));
     }
