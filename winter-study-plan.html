@@ -177,13 +177,14 @@
 
     .app-tabs {
       position: sticky; top: 8px; z-index: 20;
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px;
       margin: 12px 0 18px; padding: 7px;
       border-radius: 18px; background: rgba(255,248,233,.9); box-shadow: 0 8px 24px rgba(76,43,30,.14);
       backdrop-filter: blur(12px);
     }
     .app-tab { min-height: 44px; font-weight: 800; background: transparent; }
     .app-tab.active { color: #fff; background: var(--berry); }
+    .tab-badge { display: inline-grid; min-width: 19px; height: 19px; margin-left: 3px; padding: 0 5px; place-items: center; border-radius: 99px; color: #fff; background: var(--apple); font-size: 11px; }
     .app-page[hidden] { display: none !important; }
     .page-stack { display: grid; gap: 18px; }
     .debt-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -226,6 +227,28 @@
     .auth-grid .sync-actions { grid-column: 1 / -1; }
     .sync-message { min-height: 20px; margin-top: 9px; color: var(--pine); font-size: 12px; font-weight: 700; }
     .sync-message.error { color: var(--berry); }
+    .sync-compact-wrap { display: flex; justify-content: flex-end; margin: -8px 3px -8px; }
+    .sync-compact {
+      min-height: 34px; padding: 6px 11px; border-radius: 999px;
+      color: var(--pine); background: rgba(255,255,255,.7); border: 1px solid rgba(45,91,69,.22);
+      font-size: 12px; font-weight: 800;
+    }
+    .guestbook-form { display: grid; gap: 12px; }
+    .guestbook-grid { display: grid; grid-template-columns: .65fr 1.35fr; gap: 12px; }
+    .guestbook-grid input {
+      width: 100%; min-height: 46px; padding: 11px 12px;
+      border: 1px solid #d9c2aa; border-radius: 13px;
+      color: var(--cocoa); background: #fffdf7; font: inherit; font-size: 16px;
+    }
+    .nudge-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .nudge-chips button { padding: 7px 10px; font-size: 13px; }
+    .guestbook-list { display: grid; gap: 11px; }
+    .guestbook-item { padding: 14px 15px; border: 1px solid var(--line); border-left: 5px solid var(--gold); border-radius: 16px; background: rgba(255,255,255,.72); }
+    .guestbook-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+    .guestbook-head strong { color: var(--pine); }
+    .guestbook-message { margin: 8px 0 0; white-space: pre-wrap; line-height: 1.6; }
+    .guestbook-delete { padding: 5px 8px; color: var(--berry); background: transparent; font-size: 12px; }
+    .guestbook-status { min-height: 20px; color: var(--muted); font-size: 12px; }
 
     @media (max-width: 760px) {
       .shell { width: min(100% - 18px, 620px); margin-top: 9px; }
@@ -240,6 +263,7 @@
       .date-nav { overflow-x: auto; }
       .date-nav button { white-space: nowrap; }
       .debt-form { grid-template-columns: 1fr; }
+      .guestbook-grid { grid-template-columns: 1fr; }
       .auth-grid { grid-template-columns: 1fr; }
       .auth-grid .sync-actions { grid-column: 1; }
       .field.full { grid-column: auto; }
@@ -257,6 +281,7 @@
       <button class="app-tab active" data-page="today" aria-selected="true">✓ 今日任务</button>
       <button class="app-tab" data-page="progress" aria-selected="false">↗ 进度地图</button>
       <button class="app-tab" data-page="debts" aria-selected="false">✎ 复习欠账</button>
+      <button class="app-tab" data-page="guestbook" aria-selected="false">🔔 留言<span class="tab-badge" id="guestbookBadge" hidden>0</span></button>
     </nav>
 
     <section class="app-page page-stack" id="page-today">
@@ -273,7 +298,11 @@
         </div>
       </section>
 
-      <section class="panel sync-panel">
+      <div class="sync-compact-wrap" id="syncCompactWrap" hidden>
+        <button type="button" class="sync-compact" id="openSyncSettings">✓ 已同步</button>
+      </div>
+
+      <section class="panel sync-panel" id="syncPanel">
         <div class="panel-title">
           <h2>手机与电脑同步</h2>
           <span class="date-pill" id="syncBadge">本机保存</span>
@@ -293,6 +322,7 @@
         </form>
         <div id="syncLoggedIn" class="sync-actions" hidden>
           <button type="button" class="primary" id="syncNow">立即同步</button>
+          <button type="button" id="collapseSync">收起</button>
           <button type="button" id="signOut">退出登录</button>
         </div>
         <div id="syncMessage" class="sync-message" aria-live="polite"></div>
@@ -371,6 +401,33 @@
           <button id="exportDebts" type="button">导出备份</button>
         </div>
         <div class="debt-list" id="debtList"></div>
+      </section>
+    </section>
+
+    <section class="app-page page-stack" id="page-guestbook" hidden>
+      <section class="panel">
+        <div class="panel-title"><h2>来敲敲小章鱼</h2><span class="date-pill">朋友免登录</span></div>
+        <p class="sync-copy">留一句催学、鼓励或者单纯来骚扰一下。留言公开可见，但看不到小章鱼的完成状态和复习欠账。</p>
+        <form id="guestbookForm" class="guestbook-form">
+          <div class="guestbook-grid">
+            <input id="guestbookNickname" maxlength="20" autocomplete="nickname" placeholder="你的昵称" required>
+            <input id="guestbookMessage" maxlength="80" placeholder="说点什么吧（最多80字）" required>
+          </div>
+          <div class="nudge-chips" aria-label="快捷留言">
+            <button type="button" data-nudge="快去学习，不许摸鱼！">快去学习</button>
+            <button type="button" data-nudge="今天打卡了吗？我来检查啦。">检查打卡</button>
+            <button type="button" data-nudge="小章鱼冲冲冲，今天也要往前一点！">小章鱼冲冲冲</button>
+            <button type="button" data-nudge="学累了也要记得休息一下呀。">记得休息</button>
+          </div>
+          <div class="form-actions">
+            <button class="primary" type="submit">敲一下小章鱼</button>
+            <span class="guestbook-status" id="guestbookStatus" aria-live="polite"></span>
+          </div>
+        </form>
+      </section>
+      <section class="panel">
+        <div class="panel-title"><h2>最近的骚扰</h2><button type="button" id="refreshGuestbook">刷新</button></div>
+        <div class="guestbook-list" id="guestbookList"><div class="empty">正在看看有没有人来敲门……</div></div>
       </section>
     </section>
 
@@ -518,6 +575,7 @@
     function createTinySupabaseClient(baseUrl, publishableKey) {
       const sessionKey = "xiaozhangyu-supabase-session";
       const authListeners = new Set();
+      let refreshPromise = null;
 
       function readSession() {
         try { return JSON.parse(localStorage.getItem(sessionKey) || "null"); }
@@ -536,12 +594,12 @@
         } catch (_) { return {}; }
       }
 
-      function normalizeSession(data) {
+      function normalizeSession(data, fallbackRefreshToken="") {
         if (!data?.access_token) return null;
         const claims = parseJwt(data.access_token);
         return {
           access_token: data.access_token,
-          refresh_token: data.refresh_token,
+          refresh_token: data.refresh_token || fallbackRefreshToken,
           expires_at: data.expires_at || Math.floor(Date.now()/1000) + (data.expires_in || 3600),
           user: data.user || {id: claims.sub, email: claims.email}
         };
@@ -553,7 +611,12 @@
           "Content-Type": "application/json",
           ...(options.headers || {})
         };
-        const response = await fetch(`${baseUrl}${path}`, {...options, headers});
+        let response;
+        try {
+          response = await fetch(`${baseUrl}${path}`, {...options, headers});
+        } catch (error) {
+          return {data:null, error:{message:error.message || "网络暂时不可用", temporary:true, status:0}};
+        }
         const text = await response.text();
         let data = null;
         if (text) {
@@ -562,20 +625,29 @@
         }
         if (!response.ok) {
           const message = data?.message || data?.msg || data?.error_description || data?.error || `HTTP ${response.status}`;
-          return {data: null, error: {message}};
+          return {data: null, error: {message, status:response.status, temporary:response.status >= 500}};
         }
         return {data, error: null};
       }
 
       async function refreshSession(session) {
         if (!session?.refresh_token) return null;
-        const result = await request("/auth/v1/token?grant_type=refresh_token", {
-          method: "POST", body: JSON.stringify({refresh_token: session.refresh_token})
-        });
-        if (result.error) return null;
-        const refreshed = normalizeSession(result.data);
-        saveSession(refreshed);
-        return refreshed;
+        if (refreshPromise) return refreshPromise;
+        refreshPromise = (async () => {
+          const result = await request("/auth/v1/token?grant_type=refresh_token", {
+            method: "POST", body: JSON.stringify({refresh_token: session.refresh_token})
+          });
+          if (result.error) {
+            if (result.error.temporary) return session;
+            if (result.error.status === 400 || result.error.status === 401) saveSession(null);
+            return null;
+          }
+          const refreshed = normalizeSession(result.data, session.refresh_token);
+          saveSession(refreshed);
+          return refreshed;
+        })();
+        try { return await refreshPromise; }
+        finally { refreshPromise = null; }
       }
 
       function notify(event, session) {
@@ -607,6 +679,15 @@
         then(resolve, reject) { return runRest(this.table, this.method, this.params, this.body, this.headers).then(resolve, reject); }
       }
 
+      class PublicQueryBuilder {
+        constructor(table) { this.table=table; this.method="GET"; this.params=new URLSearchParams(); this.body=null; this.headers={}; }
+        select(columns="*") { this.method="GET"; this.params.set("select", columns); return this; }
+        order(column, options={}) { this.params.set("order", `${column}.${options.ascending === false ? "desc" : "asc"}`); return this; }
+        limit(value) { this.params.set("limit", String(value)); return this; }
+        insert(rows) { return runPublicRest(this.table, "POST", this.params, rows, {Prefer:"return=representation"}); }
+        then(resolve, reject) { return runPublicRest(this.table, this.method, this.params, this.body, this.headers).then(resolve, reject); }
+      }
+
       async function getValidSession() {
         let session = readSession();
         if (session && session.expires_at <= Math.floor(Date.now()/1000) + 60) session = await refreshSession(session);
@@ -623,8 +704,17 @@
         });
       }
 
+      async function runPublicRest(table, method, params, body, extraHeaders={}) {
+        return request(`/rest/v1/${table}${params.toString()?`?${params}`:""}`, {
+          method,
+          body: body == null ? undefined : JSON.stringify(body),
+          headers: extraHeaders
+        });
+      }
+
       return {
         from(table) { return new QueryBuilder(table); },
+        publicFrom(table) { return new PublicQueryBuilder(table); },
         auth: {
           async getSession() {
             const session = await getValidSession();
@@ -789,7 +879,7 @@
     const pendingTaskSyncsKey = "xiaozhangyu-pending-task-syncs";
     const pendingDebtUpsertsKey = "xiaozhangyu-pending-debt-upserts";
     const pendingDebtDeletesKey = "xiaozhangyu-pending-debt-deletes";
-    const validPages = ["today", "progress", "debts"];
+    const validPages = ["today", "progress", "debts", "guestbook"];
     let editingDebtId = null;
 
     function showPage(page, remember=true) {
@@ -803,12 +893,159 @@
         tab.setAttribute("aria-selected", String(active));
       });
       if (remember) localStorage.setItem(activePageKey, page);
+      if (page === "guestbook") {
+        markGuestbookSeen();
+        loadGuestbook();
+      }
       window.scrollTo({top: 0, behavior: "smooth"});
     }
 
     document.querySelectorAll(".app-tab").forEach(tab => {
       tab.addEventListener("click", () => showPage(tab.dataset.page));
     });
+
+    const guestbookSeenKey = "xiaozhangyu-guestbook-seen";
+    const guestbookNicknameKey = "xiaozhangyu-guestbook-nickname";
+    const guestbookSentKey = "xiaozhangyu-guestbook-last-sent";
+    let guestbookItems = [];
+    let guestbookLoading = false;
+
+    function guestbookIsOpen() {
+      return !document.getElementById("page-guestbook").hidden;
+    }
+
+    function setGuestbookStatus(message, isError=false) {
+      const box = document.getElementById("guestbookStatus");
+      box.textContent = message;
+      box.style.color = isError ? "var(--berry)" : "var(--muted)";
+    }
+
+    function markGuestbookSeen() {
+      localStorage.setItem(guestbookSeenKey, new Date().toISOString());
+      const badge = document.getElementById("guestbookBadge");
+      badge.hidden = true;
+      badge.textContent = "0";
+    }
+
+    function updateGuestbookBadge() {
+      if (guestbookIsOpen()) {
+        markGuestbookSeen();
+        return;
+      }
+      const seen = new Date(localStorage.getItem(guestbookSeenKey) || 0).getTime();
+      const unread = guestbookItems.filter(item => new Date(item.created_at).getTime() > seen).length;
+      const badge = document.getElementById("guestbookBadge");
+      badge.hidden = unread === 0;
+      badge.textContent = unread > 9 ? "9+" : String(unread);
+    }
+
+    function renderGuestbook() {
+      const list = document.getElementById("guestbookList");
+      list.innerHTML = "";
+      if (!guestbookItems.length) {
+        list.innerHTML = `<div class="empty">还没有人来敲门。把网站链接发给朋友，让她来留下第一条骚扰吧。</div>`;
+        updateGuestbookBadge();
+        return;
+      }
+      guestbookItems.forEach(item => {
+        const card = document.createElement("article");
+        card.className = "guestbook-item";
+        const head = document.createElement("div");
+        head.className = "guestbook-head";
+        const name = document.createElement("strong");
+        name.textContent = item.nickname;
+        const right = document.createElement("div");
+        const time = document.createElement("span");
+        time.className = "debt-meta";
+        time.textContent = formatDebtTime(item.created_at);
+        right.appendChild(time);
+        if (cloudUser) {
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "guestbook-delete";
+          remove.textContent = "删除";
+          remove.addEventListener("click", () => deleteGuestbookItem(item.id));
+          right.appendChild(remove);
+        }
+        head.append(name, right);
+        const message = document.createElement("p");
+        message.className = "guestbook-message";
+        message.textContent = item.message;
+        card.append(head, message);
+        list.appendChild(card);
+      });
+      updateGuestbookBadge();
+    }
+
+    async function loadGuestbook() {
+      if (!cloudClient || guestbookLoading) return;
+      guestbookLoading = true;
+      try {
+        const {data, error} = await cloudClient.publicFrom("guestbook")
+          .select("id,nickname,message,created_at")
+          .order("created_at", {ascending:false})
+          .limit(20);
+        if (error) {
+          document.getElementById("guestbookList").innerHTML = `<div class="empty">留言板还没启用，完成一次数据库设置后就可以使用。</div>`;
+          setGuestbookStatus("留言板暂未启用", true);
+          return;
+        }
+        guestbookItems = Array.isArray(data) ? data : [];
+        renderGuestbook();
+        if (guestbookIsOpen()) markGuestbookSeen();
+        setGuestbookStatus(guestbookItems.length ? `已显示最近 ${guestbookItems.length} 条留言` : "等朋友来敲门中");
+      } finally {
+        guestbookLoading = false;
+      }
+    }
+
+    async function deleteGuestbookItem(id) {
+      if (!cloudUser || !confirm("确定删除这条留言吗？")) return;
+      const {error} = await cloudClient.from("guestbook").delete().eq("id", id);
+      if (error) setGuestbookStatus(`删除失败：${error.message}`, true);
+      else {
+        guestbookItems = guestbookItems.filter(item => item.id !== id);
+        renderGuestbook();
+        setGuestbookStatus("留言已删除");
+      }
+    }
+
+    document.querySelectorAll("[data-nudge]").forEach(button => {
+      button.addEventListener("click", () => {
+        document.getElementById("guestbookMessage").value = button.dataset.nudge;
+        document.getElementById("guestbookMessage").focus();
+      });
+    });
+
+    document.getElementById("guestbookNickname").value = localStorage.getItem(guestbookNicknameKey) || "";
+    document.getElementById("guestbookForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      const nickname = document.getElementById("guestbookNickname").value.trim();
+      const message = document.getElementById("guestbookMessage").value.trim();
+      if (!nickname || !message) return;
+      const lastSent = Number(localStorage.getItem(guestbookSentKey) || 0);
+      const waitSeconds = Math.ceil((20000 - (Date.now() - lastSent)) / 1000);
+      if (waitSeconds > 0) {
+        setGuestbookStatus(`先让小章鱼喘口气，${waitSeconds} 秒后再敲`, true);
+        return;
+      }
+      setGuestbookStatus("正在敲门……");
+      const {data, error} = await cloudClient.publicFrom("guestbook").insert({nickname, message});
+      if (error) {
+        setGuestbookStatus(error.status === 404 ? "留言板还没启用" : `发送失败：${error.message}`, true);
+        return;
+      }
+      localStorage.setItem(guestbookNicknameKey, nickname);
+      localStorage.setItem(guestbookSentKey, String(Date.now()));
+      document.getElementById("guestbookMessage").value = "";
+      if (Array.isArray(data) && data[0]) guestbookItems = [data[0], ...guestbookItems].slice(0, 20);
+      else await loadGuestbook();
+      renderGuestbook();
+      markGuestbookSeen();
+      setGuestbookStatus("敲门成功，小章鱼看得到啦");
+    });
+
+    document.getElementById("refreshGuestbook").addEventListener("click", loadGuestbook);
 
     function loadDebts() {
       try {
@@ -1016,10 +1253,16 @@
       const box = document.getElementById("syncMessage");
       box.textContent = message;
       box.classList.toggle("error", isError);
+      if (isError && cloudUser) {
+        document.getElementById("syncPanel").hidden = false;
+        document.getElementById("syncCompactWrap").hidden = true;
+      }
     }
 
     function updateSyncUI() {
       const loggedIn = Boolean(cloudUser);
+      document.getElementById("syncPanel").hidden = loggedIn;
+      document.getElementById("syncCompactWrap").hidden = !loggedIn;
       document.getElementById("syncLoggedOut").hidden = loggedIn;
       document.getElementById("syncLoggedIn").hidden = !loggedIn;
       document.getElementById("authForm").hidden = true;
@@ -1214,6 +1457,7 @@
         }
         await pullCloudData();
         document.getElementById("syncBadge").textContent = "已同步";
+        document.getElementById("openSyncSettings").textContent = "✓ 已同步";
         setSyncMessage(`同步完成 · ${new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})}`);
       } catch (error) {
         setSyncMessage(`本机数据安全，云端连接失败：${error.message}`, true);
@@ -1225,6 +1469,7 @@
     async function applySession(session) {
       cloudUser = session?.user || null;
       updateSyncUI();
+      renderGuestbook();
       if (cloudPollTimer) clearInterval(cloudPollTimer);
       cloudPollTimer = null;
       if (cloudUser) {
@@ -1258,6 +1503,14 @@
       document.getElementById("syncLoggedOut").hidden = false;
       setSyncMessage("");
     });
+    document.getElementById("openSyncSettings").addEventListener("click", () => {
+      document.getElementById("syncPanel").hidden = false;
+      document.getElementById("syncCompactWrap").hidden = true;
+    });
+    document.getElementById("collapseSync").addEventListener("click", () => {
+      document.getElementById("syncPanel").hidden = true;
+      document.getElementById("syncCompactWrap").hidden = false;
+    });
     document.getElementById("authForm").addEventListener("submit", async event => {
       event.preventDefault();
       if (!cloudClient) return;
@@ -1289,17 +1542,23 @@
       if (cloudClient) await cloudClient.auth.signOut();
       setSyncMessage("已退出；本机记录仍然保留");
     });
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && cloudUser) syncAll();
+    document.addEventListener("visibilitychange", async () => {
+      if (document.hidden) return;
+      const {data} = await cloudClient.auth.getSession();
+      if (data?.session && !cloudUser) await applySession(data.session);
+      else if (cloudUser) syncAll();
+      loadGuestbook();
     });
 
     const eventDate=parseISO("2026-12-18");
     const todayDate=parseISO(actualToday);
     const days=Math.ceil((eventDate-todayDate)/86400000);
     document.getElementById("countdown").textContent=days>0?`${days} 天`:days===0?"今天开始":"已进入";
-    renderTasks(); renderProgress(); renderAllDays(); renderMilestones(); renderTracks(); renderDebts();
+    renderTasks(); renderProgress(); renderAllDays(); renderMilestones(); renderTracks(); renderDebts(); renderGuestbook();
     showPage(localStorage.getItem(activePageKey) || "today", false);
     initCloudSync();
+    loadGuestbook();
+    setInterval(() => { if (!document.hidden) loadGuestbook(); }, 30000);
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js"));
     }
