@@ -184,6 +184,9 @@
     }
     .app-tab { min-height: 44px; font-weight: 800; background: transparent; }
     .app-tab.active { color: #fff; background: var(--berry); }
+    .public-only { display: none; }
+    body.public-view .private-only { display: none !important; }
+    body.public-view .public-only { display: block; }
     .tab-badge { display: inline-grid; min-width: 19px; height: 19px; margin-left: 3px; padding: 0 5px; place-items: center; border-radius: 99px; color: #fff; background: var(--apple); font-size: 11px; }
     .app-page[hidden] { display: none !important; }
     .page-stack { display: grid; gap: 18px; }
@@ -247,6 +250,9 @@
     .guestbook-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
     .guestbook-head strong { color: var(--pine); }
     .guestbook-message { margin: 8px 0 0; white-space: pre-wrap; line-height: 1.6; }
+    .guestbook-reply { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; color: var(--pine); background: rgba(224,238,222,.72); line-height: 1.55; }
+    .reply-form { display: flex; gap: 8px; margin-top: 10px; }
+    .reply-form input { flex: 1; min-width: 0; padding: 9px 10px; border: 1px solid #d9c2aa; border-radius: 11px; color: var(--cocoa); background: #fffdf7; font: inherit; }
     .guestbook-delete { padding: 5px 8px; color: var(--berry); background: transparent; font-size: 12px; }
     .guestbook-status { min-height: 20px; color: var(--muted); font-size: 12px; }
 
@@ -275,7 +281,7 @@
     }
   </style>
 </head>
-<body>
+<body class="public-view">
   <main class="shell">
     <nav class="app-tabs" aria-label="页面切换">
       <button class="app-tab active" data-page="today" aria-selected="true">✓ 今日任务</button>
@@ -290,7 +296,7 @@
         <h1>小章鱼12月加油</h1>
         <p class="subtitle">不用同时担心所有事情。任务会根据勾选状态自动向前滚动。</p>
         <div class="summary">
-          <div class="progress-card">
+          <div class="progress-card private-only">
             <div class="progress-row"><strong>追课阶段完成度</strong><span id="progressText">0%</span></div>
             <div class="bar"><i id="progressBar"></i></div>
           </div>
@@ -328,7 +334,7 @@
         <div id="syncMessage" class="sync-message" aria-live="polite"></div>
       </section>
 
-      <section class="panel">
+      <section class="panel private-only" id="privateTasksPanel">
         <div class="panel-title">
           <h2 id="todayHeading">今日待办</h2>
           <span class="date-pill" id="datePill"></span>
@@ -345,24 +351,28 @@
           <div class="all-days" id="allDays"></div>
         </details>
       </section>
+      <section class="panel public-only">
+        <div class="panel-title"><h2>今日任务</h2><span class="date-pill">小章鱼私人区</span></div>
+        <div class="empty">每日滚动待办和完成记录登录后才会显示。你可以去留言页敲敲小章鱼 🔔</div>
+      </section>
     </section>
 
     <section class="app-page page-stack" id="page-progress" hidden>
       <section class="panel tracker-panel">
         <div class="panel-title">
           <h2>距离老师还有多远</h2>
-          <span class="date-pill">勾选后自动前进</span>
+          <span class="date-pill" id="trackModeBadge">公开进度</span>
         </div>
         <div class="tracker-grid" id="trackerGrid"></div>
       </section>
-      <section class="panel">
+      <section class="panel private-only">
         <div class="panel-title"><h2>追平时间线</h2><span>🍫</span></div>
         <div class="milestones" id="milestones"></div>
       </section>
     </section>
 
     <section class="app-page page-stack" id="page-debts" hidden>
-      <section class="panel">
+      <section class="panel private-only">
         <div class="panel-title"><h2>记下今天跳过的东西</h2><span class="date-pill">期末再收回来</span></div>
         <form id="debtForm" class="debt-form">
           <div class="field">
@@ -395,12 +405,16 @@
           </div>
         </form>
       </section>
-      <section class="panel">
+      <section class="panel private-only">
         <div class="debt-toolbar">
           <div><strong>待回收清单</strong> <span class="hint" id="debtCount"></span></div>
           <button id="exportDebts" type="button">导出备份</button>
         </div>
         <div class="debt-list" id="debtList"></div>
+      </section>
+      <section class="panel public-only">
+        <div class="panel-title"><h2>复习欠账</h2><span class="date-pill">私人内容</span></div>
+        <div class="empty">这里是小章鱼记录跳过内容和期末重点的地方，具体内容不会公开。</div>
       </section>
     </section>
 
@@ -669,6 +683,7 @@
         constructor(table) { this.table=table; this.method="GET"; this.params=new URLSearchParams(); this.body=null; this.headers={}; }
         select(columns="*") { this.method="GET"; this.params.set("select", columns); return this; }
         delete() { this.method="DELETE"; return this; }
+        update(values) { this.method="PATCH"; this.body=values; return this; }
         eq(column, value) { this.params.set(column, `eq.${value}`); return this; }
         in(column, values) { this.params.set(column, `in.(${values.map(value => `"${String(value).replace(/"/g,"\\\"")}"`).join(",")})`); return this; }
         async upsert(rows, options={}) {
@@ -846,14 +861,15 @@
       const box = document.getElementById("trackerGrid");
       box.innerHTML = "";
       trackData.forEach(course => {
-        const completed = course.steps.filter(s => isDone(s[0],s[1])).length;
+        const publicItem = publicProgressItems.find(item => item.course === course.name);
+        const completed = cloudUser ? course.steps.filter(s => isDone(s[0],s[1])).length : Number(publicItem?.completed || 0);
         const pct = Math.round(completed / course.steps.length * 100);
         const expected = course.steps.filter(s => s[0] <= actualToday).length;
         const delta = completed - expected;
-        let current = course.start.replace("你：", "");
-        course.steps.forEach(s => { if (isDone(s[0],s[1])) current = s[2]; });
+        let current = publicItem?.current_label || course.start.replace("你：", "");
+        if (cloudUser) course.steps.forEach(s => { if (isDone(s[0],s[1])) current = s[2]; });
         const remaining = course.steps.length - completed;
-        const pace = delta > 0 ? `领先 ${delta} 个节点` : delta < 0 ? `落后 ${-delta} 个节点` : "进度正常";
+        const pace = cloudUser ? (delta > 0 ? `领先 ${delta} 个节点` : delta < 0 ? `落后 ${-delta} 个节点` : "进度正常") : "公开进度";
         const el = document.createElement("div");
         el.className = "course-track";
         el.innerHTML = `
@@ -865,6 +881,27 @@
           <div class="track-foot"><span>${course.start}</span><span class="current-label">现在：${current}</span><span>${course.target}</span></div>`;
         box.appendChild(el);
       });
+    }
+
+    async function loadPublicProgress() {
+      if (!cloudClient) return;
+      const {data, error} = await cloudClient.publicFrom("public_progress")
+        .select("course,completed,total,current_label,updated_at");
+      if (!error && Array.isArray(data)) {
+        publicProgressItems = data;
+        if (!cloudUser) renderTracks();
+      }
+    }
+
+    async function publishProgressSnapshot() {
+      if (!cloudUser) return;
+      const rows = trackData.map(course => {
+        const completed = course.steps.filter(s => isDone(s[0],s[1])).length;
+        let current = course.start.replace("你：", "");
+        course.steps.forEach(s => { if (isDone(s[0],s[1])) current = s[2]; });
+        return {course:course.name, completed, total:course.steps.length, current_label:current, updated_at:new Date().toISOString()};
+      });
+      await cloudClient.from("public_progress").upsert(rows, {onConflict:"course"});
     }
 
     function moveDay(delta) {
@@ -909,6 +946,7 @@
     const guestbookSentKey = "xiaozhangyu-guestbook-last-sent";
     let guestbookItems = [];
     let guestbookLoading = false;
+    let publicProgressItems = [];
 
     function guestbookIsOpen() {
       return !document.getElementById("page-guestbook").hidden;
@@ -972,6 +1010,26 @@
         message.className = "guestbook-message";
         message.textContent = item.message;
         card.append(head, message);
+        if (item.reply) {
+          const reply = document.createElement("div");
+          reply.className = "guestbook-reply";
+          reply.textContent = `🐙 小章鱼回复：${item.reply}`;
+          card.appendChild(reply);
+        }
+        if (cloudUser) {
+          const replyForm = document.createElement("div");
+          replyForm.className = "reply-form";
+          const replyInput = document.createElement("input");
+          replyInput.maxLength = 100;
+          replyInput.placeholder = item.reply ? "修改回复（留空可清除）" : "回复这条留言";
+          replyInput.value = item.reply || "";
+          const replyButton = document.createElement("button");
+          replyButton.type = "button";
+          replyButton.textContent = item.reply ? "修改回复" : "回复";
+          replyButton.addEventListener("click", () => saveGuestbookReply(item.id, replyInput.value.trim()));
+          replyForm.append(replyInput, replyButton);
+          card.appendChild(replyForm);
+        }
         list.appendChild(card);
       });
       updateGuestbookBadge();
@@ -982,7 +1040,7 @@
       guestbookLoading = true;
       try {
         const {data, error} = await cloudClient.publicFrom("guestbook")
-          .select("id,nickname,message,created_at")
+          .select("id,nickname,message,reply,replied_at,created_at")
           .order("created_at", {ascending:false})
           .limit(20);
         if (error) {
@@ -1007,6 +1065,21 @@
         guestbookItems = guestbookItems.filter(item => item.id !== id);
         renderGuestbook();
         setGuestbookStatus("留言已删除");
+      }
+    }
+
+    async function saveGuestbookReply(id, reply) {
+      if (!cloudUser) return;
+      setGuestbookStatus("正在保存回复……");
+      const {error} = await cloudClient.from("guestbook")
+        .update({reply: reply || null, replied_at: reply ? new Date().toISOString() : null})
+        .eq("id", id);
+      if (error) setGuestbookStatus(`回复失败：${error.message}`, true);
+      else {
+        const item = guestbookItems.find(value => value.id === id);
+        if (item) item.reply = reply || null;
+        renderGuestbook();
+        setGuestbookStatus(reply ? "回复已保存" : "回复已清除");
       }
     }
 
@@ -1261,6 +1334,8 @@
 
     function updateSyncUI() {
       const loggedIn = Boolean(cloudUser);
+      document.body.classList.toggle("public-view", !loggedIn);
+      document.getElementById("trackModeBadge").textContent = loggedIn ? "勾选后自动前进" : "只公开课程距离";
       document.getElementById("syncPanel").hidden = loggedIn;
       document.getElementById("syncCompactWrap").hidden = !loggedIn;
       document.getElementById("syncLoggedOut").hidden = loggedIn;
@@ -1270,6 +1345,8 @@
       document.getElementById("syncStatus").textContent = loggedIn
         ? `已登录 ${cloudUser.email || "当前账号"}。手机和电脑使用同一账号即可同步。`
         : "当前记录只保存在这个设备。登录后会自动合并已有勾选和复习欠账。";
+      renderTracks();
+      renderGuestbook();
     }
 
     function localDebtToCloud(item) {
@@ -1456,6 +1533,8 @@
           await flushPendingDebtUpserts();
         }
         await pullCloudData();
+        await publishProgressSnapshot();
+        await loadPublicProgress();
         document.getElementById("syncBadge").textContent = "已同步";
         document.getElementById("openSyncSettings").textContent = "✓ 已同步";
         setSyncMessage(`同步完成 · ${new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})}`);
@@ -1557,6 +1636,7 @@
     renderTasks(); renderProgress(); renderAllDays(); renderMilestones(); renderTracks(); renderDebts(); renderGuestbook();
     showPage(localStorage.getItem(activePageKey) || "today", false);
     initCloudSync();
+    loadPublicProgress();
     loadGuestbook();
     setInterval(() => { if (!document.hidden) loadGuestbook(); }, 30000);
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
