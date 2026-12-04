@@ -296,7 +296,7 @@
         <h1>小章鱼12月加油</h1>
         <p class="subtitle">不用同时担心所有事情。任务会根据勾选状态自动向前滚动。</p>
         <div class="summary">
-          <div class="progress-card">
+          <div class="progress-card private-only">
             <div class="progress-row"><strong>追课阶段完成度</strong><span id="progressText">0%</span></div>
             <div class="bar"><i id="progressBar"></i></div>
           </div>
@@ -838,11 +838,6 @@
     function renderProgress() {
       let total=0, done=0;
       if (cloudUser) keys.forEach(k => plan[k].forEach((_,i) => { total++; if(isDone(k,i)) done++; }));
-      else {
-        const summary = publicProgressItems.find(item => item.course === "__summary__");
-        total = Number(summary?.total || 0);
-        done = Number(summary?.completed || 0);
-      }
       const pct = total ? Math.round(done/total*100) : 0;
       document.getElementById("progressText").textContent = `${pct}% · ${done}/${total}`;
       document.getElementById("progressBar").style.width = pct + "%";
@@ -912,9 +907,6 @@
         course.steps.forEach(s => { if (isDone(s[0],s[1])) current = s[2]; });
         return {course:course.name, completed, total:course.steps.length, current_label:current, updated_at:new Date().toISOString()};
       });
-      let summaryTotal = 0, summaryDone = 0;
-      keys.forEach(date => plan[date].forEach((_,idx) => { summaryTotal++; if (isDone(date,idx)) summaryDone++; }));
-      rows.push({course:"__summary__", completed:summaryDone, total:summaryTotal, current_label:"追课阶段完成度", updated_at:new Date().toISOString()});
       await cloudClient.from("public_progress").upsert(rows, {onConflict:"course"});
     }
 
