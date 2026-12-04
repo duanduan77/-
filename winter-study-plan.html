@@ -237,8 +237,8 @@
       font-size: 12px; font-weight: 800;
     }
     .guestbook-form { display: grid; gap: 12px; }
-    .guestbook-grid { display: grid; grid-template-columns: .65fr 1.35fr; gap: 12px; }
-    .guestbook-grid input {
+    .guestbook-grid { display: grid; grid-template-columns: .6fr 1.15fr .75fr; gap: 12px; }
+    .guestbook-grid input, .guestbook-grid select {
       width: 100%; min-height: 46px; padding: 11px 12px;
       border: 1px solid #d9c2aa; border-radius: 13px;
       color: var(--cocoa); background: #fffdf7; font: inherit; font-size: 16px;
@@ -296,7 +296,7 @@
         <h1>小章鱼12月加油</h1>
         <p class="subtitle">不用同时担心所有事情。任务会根据勾选状态自动向前滚动。</p>
         <div class="summary">
-          <div class="progress-card private-only">
+          <div class="progress-card">
             <div class="progress-row"><strong>追课阶段完成度</strong><span id="progressText">0%</span></div>
             <div class="bar"><i id="progressBar"></i></div>
           </div>
@@ -421,11 +421,15 @@
     <section class="app-page page-stack" id="page-guestbook" hidden>
       <section class="panel">
         <div class="panel-title"><h2>来敲敲小章鱼</h2><span class="date-pill">朋友免登录</span></div>
-        <p class="sync-copy">留一句催学、鼓励或者单纯来骚扰一下。留言公开可见，但看不到小章鱼的完成状态和复习欠账。</p>
+        <p class="sync-copy">留一句催学、鼓励或者单纯来骚扰一下。你可以选择申请公开，或者只给小章鱼看的悄悄话。</p>
         <form id="guestbookForm" class="guestbook-form">
           <div class="guestbook-grid">
             <input id="guestbookNickname" maxlength="20" autocomplete="nickname" placeholder="你的昵称" required>
             <input id="guestbookMessage" maxlength="80" placeholder="说点什么吧（最多80字）" required>
+            <select id="guestbookVisibility" aria-label="留言可见范围">
+              <option value="public">愿意公开展示</option>
+              <option value="private">悄悄话，仅我俩可见</option>
+            </select>
           </div>
           <div class="nudge-chips" aria-label="快捷留言">
             <button type="button" data-nudge="快去学习，不许摸鱼！">快去学习</button>
@@ -686,6 +690,8 @@
         update(values) { this.method="PATCH"; this.body=values; return this; }
         eq(column, value) { this.params.set(column, `eq.${value}`); return this; }
         in(column, values) { this.params.set(column, `in.(${values.map(value => `"${String(value).replace(/"/g,"\\\"")}"`).join(",")})`); return this; }
+        order(column, options={}) { this.params.set("order", `${column}.${options.ascending === false ? "desc" : "asc"}`); return this; }
+        limit(value) { this.params.set("limit", String(value)); return this; }
         async upsert(rows, options={}) {
           const params = new URLSearchParams();
           if (options.onConflict) params.set("on_conflict", options.onConflict);
@@ -699,7 +705,7 @@
         select(columns="*") { this.method="GET"; this.params.set("select", columns); return this; }
         order(column, options={}) { this.params.set("order", `${column}.${options.ascending === false ? "desc" : "asc"}`); return this; }
         limit(value) { this.params.set("limit", String(value)); return this; }
-        insert(rows) { return runPublicRest(this.table, "POST", this.params, rows, {Prefer:"return=representation"}); }
+        insert(rows) { return runPublicRest(this.table, "POST", this.params, rows, {Prefer:"return=minimal"}); }
         then(resolve, reject) { return runPublicRest(this.table, this.method, this.params, this.body, this.headers).then(resolve, reject); }
       }
 
@@ -831,7 +837,12 @@
 
     function renderProgress() {
       let total=0, done=0;
-      keys.forEach(k => plan[k].forEach((_,i) => { total++; if(isDone(k,i)) done++; }));
+      if (cloudUser) keys.forEach(k => plan[k].forEach((_,i) => { total++; if(isDone(k,i)) done++; }));
+      else {
+        const summary = publicProgressItems.find(item => item.course === "__summary__");
+        total = Number(summary?.total || 0);
+        done = Number(summary?.completed || 0);
+      }
       const pct = total ? Math.round(done/total*100) : 0;
       document.getElementById("progressText").textContent = `${pct}% · ${done}/${total}`;
       document.getElementById("progressBar").style.width = pct + "%";
@@ -889,7 +900,7 @@
         .select("course,completed,total,current_label,updated_at");
       if (!error && Array.isArray(data)) {
         publicProgressItems = data;
-        if (!cloudUser) renderTracks();
+        if (!cloudUser) { renderTracks(); renderProgress(); }
       }
     }
 
@@ -901,6 +912,9 @@
         course.steps.forEach(s => { if (isDone(s[0],s[1])) current = s[2]; });
         return {course:course.name, completed, total:course.steps.length, current_label:current, updated_at:new Date().toISOString()};
       });
+      let summaryTotal = 0, summaryDone = 0;
+      keys.forEach(date => plan[date].forEach((_,idx) => { summaryTotal++; if (isDone(date,idx)) summaryDone++; }));
+      rows.push({course:"__summary__", completed:summaryDone, total:summaryTotal, current_label:"追课阶段完成度", updated_at:new Date().toISOString()});
       await cloudClient.from("public_progress").upsert(rows, {onConflict:"course"});
     }
 
@@ -944,9 +958,21 @@
     const guestbookSeenKey = "xiaozhangyu-guestbook-seen";
     const guestbookNicknameKey = "xiaozhangyu-guestbook-nickname";
     const guestbookSentKey = "xiaozhangyu-guestbook-last-sent";
+    const guestbookOwnKey = "xiaozhangyu-own-messages";
     let guestbookItems = [];
     let guestbookLoading = false;
     let publicProgressItems = [];
+
+    function loadOwnGuestbookItems() {
+      try {
+        const value = JSON.parse(localStorage.getItem(guestbookOwnKey) || "[]");
+        return Array.isArray(value) ? value : [];
+      } catch (_) { return []; }
+    }
+
+    function saveOwnGuestbookItems(items) {
+      localStorage.setItem(guestbookOwnKey, JSON.stringify(items.slice(0, 20)));
+    }
 
     function guestbookIsOpen() {
       return !document.getElementById("page-guestbook").hidden;
@@ -992,6 +1018,9 @@
         head.className = "guestbook-head";
         const name = document.createElement("strong");
         name.textContent = item.nickname;
+        const scope = document.createElement("span");
+        scope.className = `mini-tag${item.visibility_requested === false ? " type" : ""}`;
+        scope.textContent = item.visibility_requested === false ? "悄悄话" : item.owner_approved ? "已公开" : "等待小章鱼公开";
         const right = document.createElement("div");
         const time = document.createElement("span");
         time.className = "debt-meta";
@@ -1005,7 +1034,10 @@
           remove.addEventListener("click", () => deleteGuestbookItem(item.id));
           right.appendChild(remove);
         }
-        head.append(name, right);
+        const identity = document.createElement("div");
+        identity.className = "debt-tags";
+        identity.append(name, scope);
+        head.append(identity, right);
         const message = document.createElement("p");
         message.className = "guestbook-message";
         message.textContent = item.message;
@@ -1029,6 +1061,13 @@
           replyButton.addEventListener("click", () => saveGuestbookReply(item.id, replyInput.value.trim()));
           replyForm.append(replyInput, replyButton);
           card.appendChild(replyForm);
+          if (item.visibility_requested !== false) {
+            const visibilityButton = document.createElement("button");
+            visibilityButton.type = "button";
+            visibilityButton.textContent = item.owner_approved ? "撤下公开展示" : "批准公开展示";
+            visibilityButton.addEventListener("click", () => setGuestbookApproval(item.id, !item.owner_approved));
+            card.appendChild(visibilityButton);
+          }
         }
         list.appendChild(card);
       });
@@ -1039,8 +1078,9 @@
       if (!cloudClient || guestbookLoading) return;
       guestbookLoading = true;
       try {
-        const {data, error} = await cloudClient.publicFrom("guestbook")
-          .select("id,nickname,message,reply,replied_at,created_at")
+        const source = cloudUser ? cloudClient.from("guestbook") : cloudClient.publicFrom("guestbook");
+        const {data, error} = await source
+          .select("id,nickname,message,reply,replied_at,visibility_requested,owner_approved,created_at")
           .order("created_at", {ascending:false})
           .limit(20);
         if (error) {
@@ -1048,7 +1088,13 @@
           setGuestbookStatus("留言板暂未启用", true);
           return;
         }
-        guestbookItems = Array.isArray(data) ? data : [];
+        const remoteItems = Array.isArray(data) ? data : [];
+        if (cloudUser) guestbookItems = remoteItems;
+        else {
+          const merged = [...remoteItems, ...loadOwnGuestbookItems()];
+          guestbookItems = merged.filter((item, index) => merged.findIndex(other => other.id === item.id) === index)
+            .sort((a,b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0,20);
+        }
         renderGuestbook();
         if (guestbookIsOpen()) markGuestbookSeen();
         setGuestbookStatus(guestbookItems.length ? `已显示最近 ${guestbookItems.length} 条留言` : "等朋友来敲门中");
@@ -1083,6 +1129,19 @@
       }
     }
 
+    async function setGuestbookApproval(id, approved) {
+      if (!cloudUser) return;
+      setGuestbookStatus(approved ? "正在公开留言……" : "正在撤下留言……");
+      const {error} = await cloudClient.from("guestbook").update({owner_approved:approved}).eq("id", id);
+      if (error) setGuestbookStatus(`操作失败：${error.message}`, true);
+      else {
+        const item = guestbookItems.find(value => value.id === id);
+        if (item) item.owner_approved = approved;
+        renderGuestbook();
+        setGuestbookStatus(approved ? "已公开展示" : "已从公开页面撤下");
+      }
+    }
+
     document.querySelectorAll("[data-nudge]").forEach(button => {
       button.addEventListener("click", () => {
         document.getElementById("guestbookMessage").value = button.dataset.nudge;
@@ -1095,6 +1154,7 @@
       event.preventDefault();
       const nickname = document.getElementById("guestbookNickname").value.trim();
       const message = document.getElementById("guestbookMessage").value.trim();
+      const visibilityRequested = document.getElementById("guestbookVisibility").value === "public";
       if (!nickname || !message) return;
       const lastSent = Number(localStorage.getItem(guestbookSentKey) || 0);
       const waitSeconds = Math.ceil((20000 - (Date.now() - lastSent)) / 1000);
@@ -1103,19 +1163,24 @@
         return;
       }
       setGuestbookStatus("正在敲门……");
-      const {data, error} = await cloudClient.publicFrom("guestbook").insert({nickname, message});
+      const item = {
+        id: crypto.randomUUID(), nickname, message,
+        visibility_requested: visibilityRequested, owner_approved: false,
+        reply: null, replied_at: null, created_at: new Date().toISOString()
+      };
+      const {error} = await cloudClient.publicFrom("guestbook").insert(item);
       if (error) {
         setGuestbookStatus(error.status === 404 ? "留言板还没启用" : `发送失败：${error.message}`, true);
         return;
       }
       localStorage.setItem(guestbookNicknameKey, nickname);
       localStorage.setItem(guestbookSentKey, String(Date.now()));
+      saveOwnGuestbookItems([item, ...loadOwnGuestbookItems()]);
       document.getElementById("guestbookMessage").value = "";
-      if (Array.isArray(data) && data[0]) guestbookItems = [data[0], ...guestbookItems].slice(0, 20);
-      else await loadGuestbook();
+      guestbookItems = [item, ...guestbookItems.filter(value => value.id !== item.id)].slice(0,20);
       renderGuestbook();
       markGuestbookSeen();
-      setGuestbookStatus("敲门成功，小章鱼看得到啦");
+      setGuestbookStatus(visibilityRequested ? "已发送，等小章鱼决定是否公开" : "悄悄话已送达，只有你和小章鱼能看到");
     });
 
     document.getElementById("refreshGuestbook").addEventListener("click", loadGuestbook);
@@ -1345,6 +1410,7 @@
       document.getElementById("syncStatus").textContent = loggedIn
         ? `已登录 ${cloudUser.email || "当前账号"}。手机和电脑使用同一账号即可同步。`
         : "当前记录只保存在这个设备。登录后会自动合并已有勾选和复习欠账。";
+      renderProgress();
       renderTracks();
       renderGuestbook();
     }
