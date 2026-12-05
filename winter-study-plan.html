@@ -790,14 +790,14 @@
       syncTaskToCloud(date, idx, value);
     }
 
-    function createTaskRow(t, date, i, mode="normal") {
-      const locked = date > earlyLimit;
+    function createTaskRow(t, date, i, mode="normal", displayDate=date) {
+      const locked = displayDate > earlyLimit;
       const row = document.createElement("label");
       row.className = `task ${mode}` + (isDone(date,i) ? " done" : "") + (locked ? " locked" : "");
       let meta = "";
       if (mode === "overdue") meta = `原定 ${formatDate(date)} · 已自动顺延到今天`;
       else if (mode === "early") meta = `${formatDate(date)} · 可以提前完成`;
-      else if (locked) meta = `${formatDate(date)} · 距今天超过两天，暂未开放勾选`;
+      else if (locked) meta = `${formatDate(displayDate)} · 距今天超过两天，暂未开放勾选`;
       row.innerHTML = `<input type="checkbox" ${isDone(date,i)?"checked":""} ${locked?"disabled":""}><div><span class="subject ${t[0]}">${t[1]}</span><div class="task-text">${t[2]}</div>${meta?`<div class="task-meta">${meta}</div>`:""}</div>`;
       const input = row.querySelector("input");
       input.addEventListener("change", () => {
@@ -810,29 +810,185 @@
     function appendGroup(box, title, refs, mode) {
       if (!refs.length) return;
       const label = document.createElement("div"); label.className = "group-label"; label.textContent = title; box.appendChild(label);
-      refs.forEach(ref => box.appendChild(createTaskRow(plan[ref.date][ref.i], ref.date, ref.i, mode)));
+      refs.forEach(ref => box.appendChild(createTaskRow(plan[ref.date][ref.i], ref.date, ref.i, mode, selected)));
     }
+
+    // Display dates are independent of the original task IDs used by storage and course tracks.
+    const revisedSchedule = {
+  "10": [
+    [
+      "10:00–11:40",
+      [
+        "10:0"
+      ]
+    ],
+    [
+      "14:30–16:00",
+      [
+        "09:2",
+        "10:1"
+      ]
+    ]
+  ],
+  "11": [
+    [
+      "08:00–09:40",
+      [
+        "11:0"
+      ]
+    ],
+    [
+      "下午机动 · 接尚未完成的追平节点",
+      []
+    ]
+  ],
+  "12": [
+    [
+      "上午",
+      [
+        "12:0"
+      ]
+    ],
+    [
+      "下午机动 · 接最接近完成的节点",
+      []
+    ]
+  ],
+  "06": [
+    [
+      "上午 · 约 2 小时｜目标到平衡二叉树",
+      [
+        "05:0"
+      ]
+    ],
+    [
+      "排练期间有空再做 · 红黑树",
+      [
+        "06:0"
+      ]
+    ]
+  ],
+  "07": [
+    [
+      "08:00–09:40",
+      [
+        "03:1"
+      ]
+    ],
+    [
+      "10:00–11:40",
+      [
+        "02:1",
+        "04:1"
+      ]
+    ],
+    [
+      "14:30–16:00 · 接第 7 章断点",
+      [
+        "05:0",
+        "06:0"
+      ]
+    ],
+    [
+      "16:10–17:40",
+      [
+        "03:2"
+      ]
+    ]
+  ],
+  "08": [
+    [
+      "08:00–09:40",
+      [
+        "07:1"
+      ]
+    ],
+    [
+      "10:00–11:40",
+      [
+        "04:2"
+      ]
+    ],
+    [
+      "16:10–17:40",
+      [
+        "06:1"
+      ]
+    ]
+  ],
+  "09": [
+    [
+      "10:00–11:40",
+      [
+        "05:1",
+        "06:2"
+      ]
+    ],
+    [
+      "14:30–16:00",
+      [
+        "09:1"
+      ]
+    ],
+    [
+      "16:10–17:40",
+      [
+        "08:0",
+        "09:0"
+      ]
+    ],
+    [
+      "19:00–20:40 · 第17章未结束则先接断点",
+      [
+        "07:2",
+        "08:1"
+      ]
+    ]
+  ]
+};
+    const scheduledRefs = new Set(Object.values(revisedSchedule).flatMap(groups => groups.flatMap(([, ids]) => ids)));
 
     function renderTasks() {
       document.getElementById("datePill").textContent = formatDate(selected);
-      document.getElementById("todayHeading").textContent = selected === actualToday ? "今日滚动待办" : "当日节点";
+      document.getElementById("todayHeading").textContent = selected === actualToday ? "今日学习安排" : "当日安排";
       const box = document.getElementById("taskList");
       box.innerHTML = "";
-      if (selected === actualToday) {
-        const overdue = [], todayRefs = [], early = [];
-        keys.forEach(date => plan[date].forEach((_,i) => {
-          const ref = {date,i};
-          if (date < actualToday && !isDone(date,i)) overdue.push(ref);
-          else if (date === actualToday) todayRefs.push(ref);
-          else if (date > actualToday && date <= earlyLimit) early.push(ref);
-        }));
-        appendGroup(box, "自动顺延", overdue, "overdue");
-        appendGroup(box, "今天安排", todayRefs, "normal");
-        appendGroup(box, "可提前完成 · 未来两天", early, "early");
+      const day = selected.slice(8);
+      const groups = selected.startsWith("2026-12-") ? revisedSchedule[day] : null;
+      if (groups) {
+        groups.forEach(([title, ids]) => {
+          const refs = ids.map(id => {
+            const [day, index] = id.split(":");
+            return { date: "2026-12-" + day, i: Number(index) };
+          });
+          if (refs.length) appendGroup(box, title, refs, "normal");
+          else {
+            const label = document.createElement("div");
+            label.className = "group-label";
+            label.textContent = title;
+            box.appendChild(label);
+          }
+        });
       } else {
-        (plan[selected] || []).forEach((t, i) => box.appendChild(createTaskRow(t, selected, i)));
+        const refs = (plan[selected] || []).map((_, i) => ({date: selected, i}))
+          .filter(({date, i}) => !scheduledRefs.has(date.slice(8) + ":" + i));
+        appendGroup(box, "当天安排", refs, "normal");
       }
-      if (!box.children.length) box.innerHTML = `<div class="empty">这一天没有预设节点，安心休息或清理缓冲任务 ☕</div>`;
+      if (!box.children.length) box.innerHTML = '<div class="empty">这一天没有预设节点 ☕</div>';
+      if (selected === actualToday) {
+        const pending = keys.flatMap(date => plan[date].map((_, i) => ({date, i})))
+          .filter(({date, i}) => date <= actualToday && !isDone(date, i))
+          .filter(({date, i}) => !Object.entries(revisedSchedule).some(([day, groups]) =>
+            "2026-12-" + day >= actualToday && groups.some(([, ids]) => ids.includes(date.slice(8) + ":" + i))));
+        if (pending.length) {
+          const backlog = document.createElement("details");
+          const summary = document.createElement("summary");
+          summary.textContent = "待补任务（" + pending.length + "）";
+          backlog.appendChild(summary);
+          appendGroup(backlog, "有空时从实际断点继续", pending, "normal");
+          box.appendChild(backlog);
+        }
+      }
     }
 
     function renderProgress() {
@@ -847,7 +1003,16 @@
       const box = document.getElementById("allDays");
       keys.forEach(k => {
         const row=document.createElement("div"); row.className="day-row"+(k===actualToday?" today":"");
-        row.innerHTML=`<strong>${formatDate(k)}</strong><p>${plan[k].map(t=>`${t[1]}：${t[2]}`).join("；")}</p>`;
+        const groups = revisedSchedule[k.slice(8)];
+        const summary = groups
+          ? groups.map(([time, ids]) => [time, ...ids.map(id => {
+              const [day, index] = id.split(":");
+              const task = plan["2026-12-" + day][Number(index)];
+              return task[1] + " " + task[2];
+            })].join(" · ")).join("；")
+          : plan[k].filter((_, i) => !scheduledRefs.has(k.slice(8) + ":" + i))
+            .map(task => task[1] + " " + task[2]).join("；");
+        row.innerHTML=`<strong>${formatDate(k)}</strong><p>${summary}</p>`;
         row.addEventListener("click",()=>{selected=k;renderTasks();window.scrollTo({top:0,behavior:"smooth"});});
         box.appendChild(row);
       });
